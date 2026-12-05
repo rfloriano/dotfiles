@@ -54,16 +54,10 @@ if [ -s "$STAGE/carry.tsv" ]; then
     printf '  %2d. %-46s %4s unpushed %4s changed %3s stashed  .git %s\n' "$n" "$rel" "$unpushed" "$dirty" "$stashes" "$size"
   done < "$STAGE/carry.tsv"
   echo "  (unpushed counts can be high for branches already merged upstream)"
-  skip=
-  if [ -t 0 ] && [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
-    printf '  Numbers to leave out (e.g. duplicate checkouts), or Enter for all: '
-    read -r skip
-  fi
-  n=0
+  # All of them; to leave some out: MIGRATION_LEAVE_OUT="go/a-copy ai/old-checkout" migrate-out.sh
   while IFS="$(printf '\t')" read -r rel _; do
-    n=$((n + 1))
-    case " $skip " in
-      *" $n "*) echo "  leaving out $rel"; echo "$rel" >> "$STAGE/left-out.txt" ;;
+    case " ${MIGRATION_LEAVE_OUT:-} " in
+      *" $rel "*) echo "  leaving out $rel"; echo "$rel" >> "$STAGE/left-out.txt" ;;
       *) echo "$rel" >> "$STAGE/carried-repos.txt" ;;
     esac
   done < "$STAGE/carry.tsv"
