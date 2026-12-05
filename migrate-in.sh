@@ -121,7 +121,16 @@ for pair in "Brave Browser:BraveSoftware/Brave-Browser" "Google Chrome:Google/Ch
   for s in "$B/$dir"/*/Sessions; do
     profile=$(basename "$(dirname "$s")")
     target="$HOME/$dir/$profile/Sessions"
-    [ -d "$target" ] && mv "$target" "$target.before-migration"
+    if [ -d "$target" ]; then
+      # This Mac already has open tabs there: replace them only if asked to.
+      answer=n
+      if [ -t 0 ]; then
+        printf '  %s (%s) already has its own open tabs here. Replace them with the old Mac'"'"'s? [y/N] ' "$app" "$profile"
+        read -r answer
+      fi
+      case $answer in [yY]*) ;; *) echo "  $app: $profile kept as is"; continue ;; esac
+      mv "$target" "$target.before-migration"
+    fi
     mkdir -p "$(dirname "$target")" && cp -Rp "$s" "$target" && echo "  $app: $profile"
   done
 done
