@@ -30,9 +30,9 @@
 
 # manage profile aliases https://davorpa.github.io/git-utils/git-identity-profiles.html
 # manage multi user profiles https://gist.github.com/oanhnn/80a89405ab9023894df7
-[user "identities.tucows"]
+[user "identities.wavelo"]
 	name = Rafael Floriano da Silva
-	email = rsilva@tucowsinc.com
+	email = rsilva@wavelo.com
 	signingKey = ~/.ssh/id_rsilva_wavelo.pub
 
 [user "identities.rfloriano"]
