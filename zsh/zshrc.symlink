@@ -8,16 +8,24 @@ dockerrebuild() {
     docker buildx build --load -t $1 .
 }
 
+# nomad-bash-exec monos-floodgate consumers consumer
 nomad-bash-exec() {
-    #do things with parameters like $1 such as
-    second_arg=${2:-"$1"}
-    nomad exec --task $1 `nomad status $second_arg | grep "run" | cut -c 1-8 | tail -n 1` bash
+    nomad alloc exec $3 `nomad status $1 | grep "run" | grep "$2" | cut -c 1-8 | tail -n 1` bash
 }
 
+# nomad-sh-exec monos-floodgate consumers consumer
 nomad-sh-exec() {
     #do things with parameters like $1 such as
-    second_arg=${2:-"$1"}
-    nomad exec --task $1 `nomad status $second_arg | grep "run" | cut -c 1-8 | tail -n 1` sh
+    nomad alloc exec $3 `nomad status $1 | grep "run" | grep "$2" | cut -c 1-8 | tail -n 1` sh
+}
+
+# nomad-exec monos-floodgate consumers consumer
+nomad-exec() {
+    id=$1
+    group=$2
+    task=$3
+    shift 3
+    nomad alloc exec $task `nomad status $id | grep "run" | grep "$group" | cut -c 1-8 | tail -n 1` $@
 }
 
 nomad-logs() {
@@ -26,63 +34,273 @@ nomad-logs() {
     nomad alloc logs -tail -n 100 -f `nomad status $1 | grep "run" | cut -c 1-8 | tail -n 1` $second_arg
 }
 
+# # magic function to solve all envs on Tucows
+# # it assumes "op" binary exists and /Private/ldap/password is your
+# # path for ldap inside 1password
+# # it will define a cache file on ~/.tucows_session_$environment
+# # eg: ~/.tucows_session_dev, ~/.tucows_session_qa, etc
+# load-env() {
+#     local environment=$1
+
+#     unset LOAD_ENV_VAULT_TOKEN_EXPIRES
+#     if [[ -f ~/.tucows_session_$environment ]]; then
+#         source ~/.tucows_session_$environment
+#     fi
+
+#     local now=$(date -u +%s)
+#     if [[ ! -z ${LOAD_ENV_VAULT_TOKEN_EXPIRES+x} && $now -le $LOAD_ENV_VAULT_TOKEN_EXPIRES ]]; then
+#         return 0
+#     fi
+
+#     local type=$([[ $environment =~ ^(dev|qa).*$ ]] && echo "pre" || echo "prod")
+#     local cluster=$([[ $environment =~ ^(dev|qa|prod)20[01]$ ]] && echo "cnco" || echo "bra2")
+#     local namespace=$([[ $environment =~ ^(pte|prod)200$ ]] && echo "$environment-monos" || echo "$environment-mse")
+
+#     local base_addr="$type-hashicorp-ent.$cluster.tucows.systems"
+#     export VAULT_SKIP_VERIFY=true
+#     export VAULT_NAMESPACE=$namespace
+#     export VAULT_ADDR=https://vault.$base_addr:8200
+
+#     local vault_resp=$(curl -d "{\"password\": \"$(op read op://Private/ldap/password)\"}" "$VAULT_ADDR/v1/auth/ldap/login/$TUCOWS_LDAP_USER" -H "X-Vault-Namespace: $VAULT_NAMESPACE" -s)
+#     export VAULT_TOKEN=$(echo $vault_resp | jq -r '.auth.client_token')
+#     if [[ -z ${VAULT_TOKEN+x} || $VAULT_TOKEN = "null" ]]; then
+#         echo "error obtaining vault token"
+#         return 0
+#     fi
+#     local vault_expires=$(echo $vault_resp | jq -r '.auth.lease_duration')
+#     echo "export VAULT_TOKEN=$VAULT_TOKEN" > ~/.tucows_session_$environment
+#     echo "export VAULT_SKIP_VERIFY=$VAULT_SKIP_VERIFY" >> ~/.tucows_session_$environment
+#     echo "export VAULT_NAMESPACE=$VAULT_NAMESPACE" >> ~/.tucows_session_$environment
+#     echo "export VAULT_ADDR=$VAULT_ADDR" >> ~/.tucows_session_$environment
+
+#     echo "export NOMAD_TOKEN=$(vault kv get -field=token kv/nomad_enterprise)" >> ~/.tucows_session_$environment
+
+#     echo "export NOMAD_ADDR="https://nomad.$base_addr:4646"" >> ~/.tucows_session_$environment
+#     echo "export NOMAD_NAMESPACE="$namespace"" >> ~/.tucows_session_$environment
+#     echo "export NOMAD_SKIP_VERIFY=true" >> ~/.tucows_session_$environment
+
+#     echo "export CONSUL_HTTP_TOKEN=$(vault kv get -field=token kv/consul/consul_agent_token)" >> ~/.tucows_session_$environment
+#     echo "export CONSUL_HTTP_ADDR=https://consul.$base_addr:8501" >> ~/.tucows_session_$environment
+#     echo "export CONSUL_HTTP_SSL_VERIFY=false" >> ~/.tucows_session_$environment
+
+#     echo "export LOAD_ENV_VAULT_TOKEN_EXPIRES=$(echo `date -u +%s` + $vault_expires | bc)" >> ~/.tucows_session_$environment
+
+#     source ~/.tucows_session_$environment
+# }
+
+# deactivate-env () {
+#     local prefixes=("VAULT_" "NOMAD_" "CONSUL_" "LOAD_ENV_");
+#     for prefix in $prefixes; do
+#         for var in $(env | grep ^$prefix | sed -r "s/($prefix.*)=.*/\1/g"); do
+#         unset $var
+#         done
+#     done
+# }
+
+# Env aliases
+# tucows_envs=("dev" "dev200" "qa" "qa200" "int" "pte" "pte200" "prod" "prod200")
+# for env in $tucows_envs; do
+#     alias load-$env="load-env $env"
+# done
+
+tucowsvpn() {
+    echo "\n\n$(op item get AD --fields password)\n$(op item get AD --otp)\ny" |  /opt/cisco/secureclient/bin/vpn -s connect vpn.ca.tucows.net
+}
+
+alias disconnect-tucowsvpn="/opt/cisco/secureclient/bin/vpn disconnect"
+
+# # login to 1password if $OP_EXPIRATION_TIME does not exists or has expired
+# op-signin(){
+#     unset OP_SIGNIN_TOOL
+#     now=$(date -u +%s)
+#     if [[ -z ${OP_EXPIRATION_TIME+x} ]] || [[ $now -ge $OP_EXPIRATION_TIME ]]; then
+#         token=$(op signin --raw)
+#         echo "export OP_SESSION_"$OP_ACCOUNT"=$token" > ~/.op_session
+#         echo "export OP_EXPIRATION_TIME=$(date -v +2H -u +%s)" >> ~/.op_session
+#         echo "export OP_SIGNIN_TOOL=1" >> ~/.tucows_session_$environment
+#         source ~/.op_session
+#     fi
+# }
+
+# # read 1password vars if ~/.op_session exists
+# if [[ -f ~/.op_session ]]; then
+#     source ~/.op_session
+# fi
+
 # Aliases
 alias pubkey="more ~/.ssh/id_rsa.pub | pbcopy | echo '=> Public key copied to pasteboard.'"
 alias reload!='source ~/.zshrc'
 alias cls='clear' # Good 'ol Clear Screen command
 alias myip='ifconfig | grep "inet " | grep -v 127.0.0.1 | cut -d\   -f2  | awk "NR==1{print $1}"'
-alias flushdns='dscacheutil -flushcache'
+alias flushdns='sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder'
+alias releasewifiip='sudo ipconfig set en0 DHCP'
 alias simplehttpserver='python -m http.server 8080' # python3+
 alias conflicts='code $(git diff --name-only | uniq)'
-alias python='python3'
+# alias python='python3'
 # alias s3token='aws s3api get-object --bucket vtex-id --key tokens/vtexappkey-appvtex.json /tmp/aws-token.json >/dev/null && jq -r ".[].token" /tmp/aws-token.json'
 alias docker-stop='echo "Stopping containers..." && docker stop $(docker ps -a -q) && echo "Removing containers..." && docker rm $(docker ps -a -q)'
 alias docker-rebuild='dockerrebuild'
-alias load-nomad-dev='source ~/.nomad/dev'
-alias load-vault-dev='source ~/.vault-secrets/dev'
+alias aws-personal='AWS_CONFIG_FILE=$HOME/.aws-personal/config aws'
 
 
-if command -v pyenv 1>/dev/null 2>&1; then
-  eval "$(pyenv init -)"
-  if which pyenv-virtualenv-init > /dev/null; then eval "$(pyenv virtualenv-init -)"; fi
-fi
+export PYENV_ROOT="$HOME/.pyenv"
+[[ -d $PYENV_ROOT/bin ]] && export PATH="$PYENV_ROOT/bin:$PATH"
+[[ -d $PYENV_ROOT/shims ]] && export PATH="$PYENV_ROOT/shims:$PATH"
+# Lazy-load pyenv + pyenv-virtualenv: init only on first `pyenv` call,
+# so shell startup stays fast. Shims above already make python/pip work.
+pyenv() {
+  unset -f pyenv
+  eval "$(command pyenv init - --no-rehash zsh)"
+  if command -v pyenv-virtualenv-init >/dev/null 2>&1; then
+    eval "$(command pyenv virtualenv-init -)"
+  fi
+  pyenv "$@"
+}
 
 export VIRTUALENVWRAPPER_SCRIPT=/opt/homebrew/bin/virtualenvwrapper.sh
-source /opt/homebrew/bin/virtualenvwrapper_lazy.sh
 
-source /opt/homebrew/share/antigen/antigen.zsh
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="robbyrussell"
+plugins=(
+    git
+    pip
+    doctl
+    zsh-completions
+    zsh-syntax-highlighting
+)
 
-# Load the oh-my-zsh's library.
-antigen use oh-my-zsh
-
-# Bundles from the default repo (robbyrussell's oh-my-zsh).
-antigen bundle git
-antigen bundle pip
-antigen bundle zsh-users/zsh-completions
-
-# Syntax highlighting bundle.
-antigen bundle zsh-users/zsh-syntax-highlighting
-
-# Load the theme.
-antigen theme robbyrussell
-
-# Tell Antigen that you're done.
-antigen apply
-
-# Fix pip after zsh-completion makes it wrong to "loop pip" - alias to pip3
-alias pip='pip3'
-
-export NVM_DIR="/Users/rfloriano/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"  # This loads nvm
+export NVM_DIR="$HOME/.nvm"
+# Lazy-load nvm to avoid 800ms+ startup cost
+nvm() {
+  unset -f nvm node npm npx yarn 2>/dev/null
+  [ -s "/opt/homebrew/opt/nvm/nvm.sh" ] && \. "/opt/homebrew/opt/nvm/nvm.sh"
+  nvm "$@"
+}
+node() { nvm use default >/dev/null 2>&1; node "$@"; }
+npm()  { nvm use default >/dev/null 2>&1; npm "$@"; }
+npx()  { nvm use default >/dev/null 2>&1; npx "$@"; }
+yarn() { nvm use default >/dev/null 2>&1; yarn "$@"; }
 
 # Add homebrew to path
 export PATH="$PATH:/opt/homebrew/bin"
 
+source "$ZSH/oh-my-zsh.sh"
+
 # Add yarn global bin to path
-export PATH="$PATH:$HOME/.yarn/bin"
+# export PATH="$PATH:$HOME/.yarn/bin"
+
+# Add python global bin to path
+export PATH="$PATH:$HOME/Library/Python/3.9/bin"
 
 # Golang setup
 export GOPATH=$HOME/workspace/go
-export GOROOT=/opt/homebrew/opt/go/libexec
+# export GOROOT=/opt/homebrew/opt/go/libexec
 # export GO111MODULE=auto
 export PATH="$PATH:$GOPATH/bin"
+
+# Rust setup
+export PATH="$PATH:$HOME/.cargo/bin"
+
+# Java
+# export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
+export PATH="/opt/homebrew/opt/openjdk@11/bin:$PATH"
+
+# export TUCOWS_LDAP_USER=rsilva
+# export OP_ACCOUNT=tucows
+
+# nomad_env_info() {
+#     if [[ -z ${NOMAD_NAMESPACE+x} ]]; then
+#         return 0
+#     fi
+#     type=prod
+#     if [[ $NOMAD_NAMESPACE =~ ^(dev|qa).*$ ]]; then
+#         type=pre
+#     fi
+#     color="red"
+#     if [[ $type == "pre" ]]; then
+#         color="green"
+#     fi
+
+#     echo "%{$fg_bold[blue]%}nomad:(%{$fg_bold[$color]%}$NOMAD_NAMESPACE%{$fg_bold[blue]%})%{$reset_color%} "
+# }
+
+# PROMPT="%(?:%{$fg_bold[green]%}➜ :%{$fg_bold[red]%}➜ )"
+# PROMPT+=' %{$fg[cyan]%}%c%{$reset_color%} $(nomad_env_info)$(git_prompt_info)'
+
+[[ -f ~/workspace/tucows/monos-architecture/toolbelt/tucows/envs.sh ]] && source ~/workspace/tucows/monos-architecture/toolbelt/tucows/envs.sh
+
+export TUCOWS_LDAP_USER=rsilva
+
+# tmobile-curl
+
+# export PYENV_ROOT="$HOME/.pyenv"
+# export PATH="$PYENV_ROOT/bin:$PATH"
+# if command -v pyenv 1>/dev/null 2>&1; then\n  eval "$(pyenv init -)"\nfi
+
+
+# Add RVM to PATH for scripting. Make sure this is the last PATH variable change.
+export PATH="$PATH:$HOME/.rvm/bin"
+
+
+
+# wavelo-monorepo local
+export HTTP_ADDRESS=localhost:8086
+export WORKER_HTTP_ADDRESS=localhost:8087
+export ROUTER_HTTP_ADDRESS=localhost:8088
+
+autoload -U +X bashcompinit && bashcompinit
+complete -o nospace -C /opt/homebrew/bin/terraform terraform
+
+complete -o nospace -C /opt/homebrew/bin/consul consul
+
+complete -o nospace -C /opt/homebrew/bin/nomad nomad
+
+command -v temporal >/dev/null && eval "$(temporal completion zsh)"
+
+# RUBYGEMS_GITHUB_TOKEN and other secrets live in ~/.zshrc.local (not in git)
+command -v gh >/dev/null && export GITHUB_PERSONAL_ACCESS_TOKEN=$(gh auth token 2>/dev/null)
+
+export GIT_SSH_COMMAND="ssh -i ~/.ssh/tucows_id_rsa.pub" # Use the tucows_id_rsa.pub key for git
+
+
+export LDAP_USERNAME_ITEM="op://Private/LDAP/username"
+export LDAP_PASSWORD_ITEM="op://Private/LDAP/password"
+
+editPDFmetadata() {
+    OUTPUT="${1}-new.pdf"
+    METADATA="tmp${1}-report.txt"
+    /opt/homebrew/Cellar/pdftk-java/3.3.3/bin/pdftk "${1}" dump_data output "$METADATA"
+    code "$METADATA"
+    read "Press enter to continue"
+    /opt/homebrew/Cellar/pdftk-java/3.3.3/bin/pdftk "${1}" update_info "$METADATA"  output "$OUTPUT"
+    touch -r "${1}" "${OUTPUT}"
+}
+# The following lines have been added by Docker Desktop to enable Docker CLI completions.
+fpath=(/Users/rfloriano/.docker/completions $fpath)
+autoload -Uz compinit
+# Only rebuild completion dump if older than 24 hours
+if [[ -n ~/.zcompdump(#qN.mh+24) ]]; then
+  compinit
+else
+  compinit -C
+fi
+# End of Docker CLI completions
+export PATH="/opt/homebrew/opt/postgresql@18/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
+
+
+# Claude Code Dual Profiles
+alias claude-personal='claude'
+alias claude-work='CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude'
+
+# AsyncAPI CLI Autocomplete
+
+ASYNCAPI_AC_ZSH_SETUP_PATH=/Users/rfloriano/Library/Caches/@asyncapi/cli/autocomplete/zsh_setup && test -f $ASYNCAPI_AC_ZSH_SETUP_PATH && source $ASYNCAPI_AC_ZSH_SETUP_PATH; # asyncapi autocomplete setup
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/rfloriano/.local/bin:$PATH"
+
+# Machine-local overrides and secrets (not tracked in git). Keep this last.
+[[ -f ~/.zshrc.local ]] && source ~/.zshrc.local

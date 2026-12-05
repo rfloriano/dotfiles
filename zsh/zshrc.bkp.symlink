@@ -1,213 +1,287 @@
-# Start configuration added by Zim install {{{
-#
-# User configuration sourced by interactive shells
-#
+#!/usr/bin/env bash
 
-# -----------------
-# Zsh configuration
-# -----------------
+# functions
+dockerrebuild() {
+    #do things with parameters like $1 such as
+    docker image remove $1 --force || true
+    docker buildx build --load --platform linux/amd64,linux/arm64 -t $1 .
+    docker buildx build --load -t $1 .
+}
 
-#
-# History
-#
+# nomad-bash-exec monos-floodgate consumers consumer
+nomad-bash-exec() {
+    nomad alloc exec $3 `nomad status $1 | grep "run" | grep "$2" | cut -c 1-8 | tail -n 1` bash
+}
 
-# Remove older command from the history if a duplicate is to be added.
-setopt HIST_IGNORE_ALL_DUPS
+# nomad-sh-exec monos-floodgate consumers consumer
+nomad-sh-exec() {
+    #do things with parameters like $1 such as
+    nomad alloc exec $3 `nomad status $1 | grep "run" | grep "$2" | cut -c 1-8 | tail -n 1` sh
+}
 
-#
-# Input/output
-#
+# nomad-exec monos-floodgate consumers consumer
+nomad-exec() {
+    id=$1
+    group=$2
+    task=$3
+    shift 3
+    nomad alloc exec $task `nomad status $id | grep "run" | grep "$group" | cut -c 1-8 | tail -n 1` $@
+}
 
-# Set editor default keymap to emacs (`-e`) or vi (`-v`)
-bindkey -e
+nomad-logs() {
+    #do things with parameters like $1 such as
+    second_arg=${2:-"$1"}
+    nomad alloc logs -tail -n 100 -f `nomad status $1 | grep "run" | cut -c 1-8 | tail -n 1` $second_arg
+}
 
-# Prompt for spelling correction of commands.
-#setopt CORRECT
+# # magic function to solve all envs on Tucows
+# # it assumes "op" binary exists and /Private/ldap/password is your
+# # path for ldap inside 1password
+# # it will define a cache file on ~/.tucows_session_$environment
+# # eg: ~/.tucows_session_dev, ~/.tucows_session_qa, etc
+# load-env() {
+#     local environment=$1
 
-# Customize spelling correction prompt.
-#SPROMPT='zsh: correct %F{red}%R%f to %F{green}%r%f [nyae]? '
+#     unset LOAD_ENV_VAULT_TOKEN_EXPIRES
+#     if [[ -f ~/.tucows_session_$environment ]]; then
+#         source ~/.tucows_session_$environment
+#     fi
 
-# Remove path separator from WORDCHARS.
-WORDCHARS=${WORDCHARS//[\/]}
+#     local now=$(date -u +%s)
+#     if [[ ! -z ${LOAD_ENV_VAULT_TOKEN_EXPIRES+x} && $now -le $LOAD_ENV_VAULT_TOKEN_EXPIRES ]]; then
+#         return 0
+#     fi
 
-# -----------------
-# Zim configuration
-# -----------------
+#     local type=$([[ $environment =~ ^(dev|qa).*$ ]] && echo "pre" || echo "prod")
+#     local cluster=$([[ $environment =~ ^(dev|qa|prod)20[01]$ ]] && echo "cnco" || echo "bra2")
+#     local namespace=$([[ $environment =~ ^(pte|prod)200$ ]] && echo "$environment-monos" || echo "$environment-mse")
 
-# Use degit instead of git as the default tool to install and update modules.
-#zstyle ':zim:zmodule' use 'degit'
+#     local base_addr="$type-hashicorp-ent.$cluster.tucows.systems"
+#     export VAULT_SKIP_VERIFY=true
+#     export VAULT_NAMESPACE=$namespace
+#     export VAULT_ADDR=https://vault.$base_addr:8200
 
-# --------------------
-# Module configuration
-# --------------------
+#     local vault_resp=$(curl -d "{\"password\": \"$(op read op://Private/ldap/password)\"}" "$VAULT_ADDR/v1/auth/ldap/login/$TUCOWS_LDAP_USER" -H "X-Vault-Namespace: $VAULT_NAMESPACE" -s)
+#     export VAULT_TOKEN=$(echo $vault_resp | jq -r '.auth.client_token')
+#     if [[ -z ${VAULT_TOKEN+x} || $VAULT_TOKEN = "null" ]]; then
+#         echo "error obtaining vault token"
+#         return 0
+#     fi
+#     local vault_expires=$(echo $vault_resp | jq -r '.auth.lease_duration')
+#     echo "export VAULT_TOKEN=$VAULT_TOKEN" > ~/.tucows_session_$environment
+#     echo "export VAULT_SKIP_VERIFY=$VAULT_SKIP_VERIFY" >> ~/.tucows_session_$environment
+#     echo "export VAULT_NAMESPACE=$VAULT_NAMESPACE" >> ~/.tucows_session_$environment
+#     echo "export VAULT_ADDR=$VAULT_ADDR" >> ~/.tucows_session_$environment
 
-#
-# completion
-#
+#     echo "export NOMAD_TOKEN=$(vault kv get -field=token kv/nomad_enterprise)" >> ~/.tucows_session_$environment
 
-# Set a custom path for the completion dump file.
-# If none is provided, the default ${ZDOTDIR:-${HOME}}/.zcompdump is used.
-#zstyle ':zim:completion' dumpfile "${ZDOTDIR:-${HOME}}/.zcompdump-${ZSH_VERSION}"
+#     echo "export NOMAD_ADDR="https://nomad.$base_addr:4646"" >> ~/.tucows_session_$environment
+#     echo "export NOMAD_NAMESPACE="$namespace"" >> ~/.tucows_session_$environment
+#     echo "export NOMAD_SKIP_VERIFY=true" >> ~/.tucows_session_$environment
 
-#
-# git
-#
+#     echo "export CONSUL_HTTP_TOKEN=$(vault kv get -field=token kv/consul/consul_agent_token)" >> ~/.tucows_session_$environment
+#     echo "export CONSUL_HTTP_ADDR=https://consul.$base_addr:8501" >> ~/.tucows_session_$environment
+#     echo "export CONSUL_HTTP_SSL_VERIFY=false" >> ~/.tucows_session_$environment
 
-# Set a custom prefix for the generated aliases. The default prefix is 'G'.
-#zstyle ':zim:git' aliases-prefix 'g'
+#     echo "export LOAD_ENV_VAULT_TOKEN_EXPIRES=$(echo `date -u +%s` + $vault_expires | bc)" >> ~/.tucows_session_$environment
 
-#
-# input
-#
+#     source ~/.tucows_session_$environment
+# }
 
-# Append `../` to your input for each `.` you type after an initial `..`
-#zstyle ':zim:input' double-dot-expand yes
+# deactivate-env () {
+#     local prefixes=("VAULT_" "NOMAD_" "CONSUL_" "LOAD_ENV_");
+#     for prefix in $prefixes; do
+#         for var in $(env | grep ^$prefix | sed -r "s/($prefix.*)=.*/\1/g"); do
+#         unset $var
+#         done
+#     done
+# }
 
-#
-# termtitle
-#
+# Env aliases
+# tucows_envs=("dev" "dev200" "qa" "qa200" "int" "pte" "pte200" "prod" "prod200")
+# for env in $tucows_envs; do
+#     alias load-$env="load-env $env"
+# done
 
-# Set a custom terminal title format using prompt expansion escape sequences.
-# See http://zsh.sourceforge.net/Doc/Release/Prompt-Expansion.html#Simple-Prompt-Escapes
-# If none is provided, the default '%n@%m: %~' is used.
-#zstyle ':zim:termtitle' format '%1~'
+tucowsvpn() {
+    echo "\n\n$(op item get AD --fields password)\n$(op item get AD --otp)\ny" |  /opt/cisco/secureclient/bin/vpn -s connect vpn.ca.tucows.net
+}
 
-#
-# zsh-autosuggestions
-#
+alias disconnect-tucowsvpn="/opt/cisco/secureclient/bin/vpn disconnect"
 
-# Customize the style that the suggestions are shown with.
-# See https://github.com/zsh-users/zsh-autosuggestions/blob/master/README.md#suggestion-highlight-style
-#ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=242'
+# # login to 1password if $OP_EXPIRATION_TIME does not exists or has expired
+# op-signin(){
+#     unset OP_SIGNIN_TOOL
+#     now=$(date -u +%s)
+#     if [[ -z ${OP_EXPIRATION_TIME+x} ]] || [[ $now -ge $OP_EXPIRATION_TIME ]]; then
+#         token=$(op signin --raw)
+#         echo "export OP_SESSION_"$OP_ACCOUNT"=$token" > ~/.op_session
+#         echo "export OP_EXPIRATION_TIME=$(date -v +2H -u +%s)" >> ~/.op_session
+#         echo "export OP_SIGNIN_TOOL=1" >> ~/.tucows_session_$environment
+#         source ~/.op_session
+#     fi
+# }
 
-#
-# zsh-syntax-highlighting
-#
+# # read 1password vars if ~/.op_session exists
+# if [[ -f ~/.op_session ]]; then
+#     source ~/.op_session
+# fi
 
-# Set what highlighters will be used.
-# See https://github.com/zsh-users/zsh-syntax-highlighting/blob/master/docs/highlighters.md
-ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets)
+# Aliases
+alias pubkey="more ~/.ssh/id_rsa.pub | pbcopy | echo '=> Public key copied to pasteboard.'"
+alias reload!='source ~/.zshrc'
+alias cls='clear' # Good 'ol Clear Screen command
+alias myip='ifconfig | grep "inet " | grep -v 127.0.0.1 | cut -d\   -f2  | awk "NR==1{print $1}"'
+alias flushdns='sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder'
+alias releasewifiip='sudo ipconfig set en0 DHCP'
+alias simplehttpserver='python -m http.server 8080' # python3+
+alias conflicts='code $(git diff --name-only | uniq)'
+# alias python='python3'
+# alias s3token='aws s3api get-object --bucket vtex-id --key tokens/vtexappkey-appvtex.json /tmp/aws-token.json >/dev/null && jq -r ".[].token" /tmp/aws-token.json'
+alias docker-stop='echo "Stopping containers..." && docker stop $(docker ps -a -q) && echo "Removing containers..." && docker rm $(docker ps -a -q)'
+alias docker-rebuild='dockerrebuild'
 
-# Customize the main highlighter styles.
-# See https://github.com/zsh-users/zsh-syntax-highlighting/blob/master/docs/highlighters/main.md#how-to-tweak-it
-#typeset -A ZSH_HIGHLIGHT_STYLES
-#ZSH_HIGHLIGHT_STYLES[comment]='fg=242'
 
-# ------------------
-# Initialize modules
-# ------------------
-
-if [[ ! -e ${ZIM_HOME}/zimfw.zsh ]]; then
-  # Download zimfw script if missing.
-  command mkdir -p ${ZIM_HOME}
-  if (( ${+commands[curl]} )); then
-    command curl -fsSL -o ${ZIM_HOME}/zimfw.zsh https://github.com/zimfw/zimfw/releases/latest/download/zimfw.zsh
-  else
-    command wget -nv -O ${ZIM_HOME}/zimfw.zsh https://github.com/zimfw/zimfw/releases/latest/download/zimfw.zsh
-  fi
-fi
-if [[ ! ${ZIM_HOME}/init.zsh -nt ${ZDOTDIR:-${HOME}}/.zimrc ]]; then
-  # Install missing modules, and update ${ZIM_HOME}/init.zsh if missing or outdated.
-  source ${ZIM_HOME}/zimfw.zsh init -q
-fi
-source ${ZIM_HOME}/init.zsh
-
-# ------------------------------
-# Post-init module configuration
-# ------------------------------
-
-#
-# zsh-history-substring-search
-#
-
-# Bind ^[[A/^[[B manually so up/down works both before and after zle-line-init
-bindkey '^[[A' history-substring-search-up
-bindkey '^[[B' history-substring-search-down
-
-# Bind up and down keys
-zmodload -F zsh/terminfo +p:terminfo
-if [[ -n ${terminfo[kcuu1]} && -n ${terminfo[kcud1]} ]]; then
-  bindkey ${terminfo[kcuu1]} history-substring-search-up
-  bindkey ${terminfo[kcud1]} history-substring-search-down
-fi
-
-bindkey '^P' history-substring-search-up
-bindkey '^N' history-substring-search-down
-bindkey -M vicmd 'k' history-substring-search-up
-bindkey -M vicmd 'j' history-substring-search-down
-# }}} End configuration added by Zim install
-
-# virtualenv
 if command -v pyenv 1>/dev/null 2>&1; then
   eval "$(pyenv init -)"
   if which pyenv-virtualenv-init > /dev/null; then eval "$(pyenv virtualenv-init -)"; fi
 fi
 
-export WORKON_HOME=$HOME/.virtualenvs
-export PROJECT_HOME=$HOME/workspace/python
-export VIRTUALENVWRAPPER_SCRIPT=/usr/local/bin/virtualenvwrapper.sh
-source /usr/local/bin/virtualenvwrapper_lazy.sh
+export VIRTUALENVWRAPPER_SCRIPT=/opt/homebrew/bin/virtualenvwrapper.sh
+source /opt/homebrew/bin/virtualenvwrapper_lazy.sh
 
-# #!/usr/bin/env bash
+source /opt/homebrew/share/antigen/antigen.zsh
 
-# # Aliases
-# alias pubkey="more ~/.ssh/id_rsa.pub | pbcopy | echo '=> Public key copied to pasteboard.'"
-# alias reload!='source ~/.zshrc'
-# alias cls='clear' # Good 'ol Clear Screen command
-# alias myip='ifconfig | grep "inet " | grep -v 127.0.0.1 | cut -d\   -f2  | awk "NR==1{print $1}"'
-# alias flushdns='dscacheutil -flushcache'
-# alias simplehttpserver='python -m http.server 8080' # python3+
-# alias conflicts='code $(git diff --name-only | uniq)'
-# alias python='python3'
-alias s3token='aws s3api get-object --bucket vtex-id --key tokens/vtexappkey-appvtex.json /tmp/aws-token.json >/dev/null && jq -r ".[].token" /tmp/aws-token.json'
-alias docker-stop='echo "Stopping containers..." && docker stop $(docker ps -a -q) && echo "Removing containers..." && docker rm $(docker ps -a -q)'
+# Load the oh-my-zsh's library.
+antigen use oh-my-zsh
 
+# Bundles from the default repo (robbyrussell's oh-my-zsh).
+antigen bundle git
+antigen bundle pip
+antigen bundle zsh-users/zsh-completions
 
-# if command -v pyenv 1>/dev/null 2>&1; then
-#   eval "$(pyenv init -)"
-#   if which pyenv-virtualenv-init > /dev/null; then eval "$(pyenv virtualenv-init -)"; fi
-# fi
+antigen bundle doctl
 
-# export WORKON_HOME=$HOME/.virtualenvs
-# export PROJECT_HOME=$HOME/workspace/python
-# export VIRTUALENVWRAPPER_SCRIPT=/usr/local/bin/virtualenvwrapper.sh
-# source /usr/local/bin/virtualenvwrapper_lazy.sh
+# Syntax highlighting bundle.
+antigen bundle zsh-users/zsh-syntax-highlighting
 
-# source /usr/local/share/antigen/antigen.zsh
+# Load the theme.
+antigen theme robbyrussell
 
-# # Load the oh-my-zsh's library.
-# antigen use oh-my-zsh
-
-# # Bundles from the default repo (robbyrussell's oh-my-zsh).
-# antigen bundle git
-# antigen bundle pip
-# antigen bundle zsh-users/zsh-completions
-
-# # # Syntax highlighting bundle.
-# # antigen bundle zsh-users/zsh-syntax-highlighting
-
-# # Load the theme.
-# antigen theme robbyrussell
-
-# # Tell Antigen that you're done.
-# antigen apply
-
-# # Fix pip after zsh-completion makes it wrong to "loop pip" - alias to pip3
-# alias pip='pip3'
-
+# Tell Antigen that you're done.
+antigen apply
 
 export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
+  [ -s "/opt/homebrew/opt/nvm/nvm.sh" ] && \. "/opt/homebrew/opt/nvm/nvm.sh"  # This loads nvm
 
-# export PATH="/usr/local/opt/openjdk/bin:$PATH"
-# export PATH="/usr/local/opt/ruby/bin:$PATH"
+# Add homebrew to path
+export PATH="$PATH:/opt/homebrew/bin"
 
-# # Add RVM to PATH for scripting. Make sure this is the last PATH variable change.
-# export PATH="$PATH:$HOME/.rvm/bin"
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+# Add yarn global bin to path
+# export PATH="$PATH:$HOME/.yarn/bin"
+
+# Add python global bin to path
+export PATH="$PATH:$HOME/Library/Python/3.9/bin"
 
 # Golang setup
 export GOPATH=$HOME/workspace/go
-export GOROOT=/usr/local/opt/go/libexec
+# export GOROOT=/opt/homebrew/opt/go/libexec
 # export GO111MODULE=auto
 export PATH="$PATH:$GOPATH/bin"
+
+# Rust setup
+export PATH="$PATH:$HOME/.cargo/bin"
+
+# Java
+# export PATH="/opt/homebrew/opt/openjdk/bin:$PATH"
+export PATH="/opt/homebrew/opt/openjdk@11/bin:$PATH"
+
+# export TUCOWS_LDAP_USER=rsilva
+# export OP_ACCOUNT=tucows
+
+# nomad_env_info() {
+#     if [[ -z ${NOMAD_NAMESPACE+x} ]]; then
+#         return 0
+#     fi
+#     type=prod
+#     if [[ $NOMAD_NAMESPACE =~ ^(dev|qa).*$ ]]; then
+#         type=pre
+#     fi
+#     color="red"
+#     if [[ $type == "pre" ]]; then
+#         color="green"
+#     fi
+
+#     echo "%{$fg_bold[blue]%}nomad:(%{$fg_bold[$color]%}$NOMAD_NAMESPACE%{$fg_bold[blue]%})%{$reset_color%} "
+# }
+
+# PROMPT="%(?:%{$fg_bold[green]%}➜ :%{$fg_bold[red]%}➜ )"
+# PROMPT+=' %{$fg[cyan]%}%c%{$reset_color%} $(nomad_env_info)$(git_prompt_info)'
+
+source ~/workspace/tucows/monos-architecture/toolbelt/tucows/envs.sh
+
+export TUCOWS_LDAP_USER=rsilva
+
+# tmobile-curl
+
+# Load rbenv
+eval "$(rbenv init - zsh)"
+
+# export PYENV_ROOT="$HOME/.pyenv"
+# export PATH="$PYENV_ROOT/bin:$PATH"
+# if command -v pyenv 1>/dev/null 2>&1; then\n  eval "$(pyenv init -)"\nfi
+
+
+
+# Add RVM to PATH for scripting. Make sure this is the last PATH variable change.
+export PATH="$PATH:$HOME/.rvm/bin"
+export PYENV_ROOT="$HOME/.pyenv"
+command -v pyenv >/dev/null || export PATH="$PYENV_ROOT/bin:$PATH"
+eval "$(pyenv init -)"
+
+
+
+# wavelo-monorepo local
+export HTTP_ADDRESS=localhost:8086
+export WORKER_HTTP_ADDRESS=localhost:8087
+export ROUTER_HTTP_ADDRESS=localhost:8088
+
+autoload -U +X bashcompinit && bashcompinit
+complete -o nospace -C /opt/homebrew/bin/terraform terraform
+
+complete -o nospace -C /opt/homebrew/bin/consul consul
+
+complete -o nospace -C /opt/homebrew/bin/nomad nomad
+
+eval "$(temporal completion zsh)"
+
+# RUBYGEMS_GITHUB_TOKEN and other secrets live in ~/.zshrc.local (not in git)
+
+export GIT_SSH_COMMAND="ssh -i ~/.ssh/tucows_id_rsa.pub" # Use the tucows_id_rsa.pub key for git
+
+
+export LDAP_USERNAME_ITEM="op://Private/LDAP/username"
+export LDAP_PASSWORD_ITEM="op://Private/LDAP/password"
+
+editPDFmetadata() {
+    OUTPUT="${1}-new.pdf"
+    METADATA="tmp${1}-report.txt"
+    /opt/homebrew/Cellar/pdftk-java/3.3.3/bin/pdftk "${1}" dump_data output "$METADATA"
+    code "$METADATA"
+    read "Press enter to continue"
+    /opt/homebrew/Cellar/pdftk-java/3.3.3/bin/pdftk "${1}" update_info "$METADATA"  output "$OUTPUT"
+    touch -r "${1}" "${OUTPUT}"
+}
+# The following lines have been added by Docker Desktop to enable Docker CLI completions.
+fpath=(/Users/rfloriano/.docker/completions $fpath)
+autoload -Uz compinit
+compinit
+# End of Docker CLI completions
+export PATH="/opt/homebrew/opt/postgresql@18/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
+
+
+# Claude Code Dual Profiles
+alias claude-personal='claude'
+alias claude-work='CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude'
