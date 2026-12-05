@@ -22,7 +22,7 @@ check "brew" "brew --version" "Homebrew *"
 check "Brewfile installed" "brew bundle check --file=$DOTFILES/Brewfile >/dev/null 2>&1 && echo yes || echo 'no: run brew bundle check --verbose'" "yes"
 
 echo "Shell and links"
-for f in .zshrc .zshrc.bkp .gitconfig .gitignore_global .claude/settings.json; do
+for f in .zshrc .zshrc.bkp .gitconfig .gitignore_global .claude/settings.json .ssh/config; do
   check "~/$f" "readlink $HOME/$f || echo 'not a link'" "$DOTFILES/*"
 done
 check "~/.zshrc.secrets mode" "stat -f %Lp $HOME/.zshrc.secrets" "600"

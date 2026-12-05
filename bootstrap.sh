@@ -66,18 +66,27 @@ step "Brewfile and every */install.sh"
 step "Dock"
 sh osx/dock.sh
 
+step "Restore from the old Mac (the bundle migrate-out.sh made)"
+if ls "$HOME"/Downloads/migration-*.tgz.enc "$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles-migration"/*migration-* >/dev/null 2>&1; then
+  echo "  Found a bundle. Quit Brave and Chrome first; the passphrase is in Proton Pass."
+  printf '  Restore it now? [Y/n] '
+  read -r answer </dev/tty
+  case $answer in [nN]*) echo "  Later: ./migrate-in.sh" ;; *) ./migrate-in.sh ;; esac
+else
+  echo "  No bundle in ~/Downloads (AirDrop) or iCloud Drive. Moving from another Mac?"
+  echo "  Run migrate-out.sh there, AirDrop the bundle here, then run ./migrate-in.sh."
+fi
+
 step "Things only you can do"
 cat <<'EOF'
   1. Sign in: Proton Pass, 1Password (work), Brave and Chrome sync, Claude app.
-  2. SSH keys into ~/.ssh (see docs/new-machine.md), then: chmod 600 ~/.ssh/id_*
+  2. No restore bundle? Copy the SSH keys into ~/.ssh (docs/new-machine.md), then
      ssh-add --apple-use-keychain ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo
   3. gh auth login -h github.com -p ssh --skip-ssh-key -w   (rfloriano, then rfloriano-tc)
   4. Claude Code: claude, then claude-work; /login in each.
   5. iTerm2 › Install Claude Code Integration (puts the status hooks back).
   6. Licences and permissions: Rectangle Pro (import rectangle/RectangleProConfig.json),
      Accessibility prompts, WireGuard tunnels (Import Tunnel(s) from File).
-  7. Repos: on the old Mac, sh git/list-recent-repos.sh > repos.tsv; here,
-     sh git/clone-repos.sh repos.tsv, then again with --run.
 EOF
 pause "Do what you can now; doctor.sh shows what's left."
 

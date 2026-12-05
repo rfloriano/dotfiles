@@ -17,10 +17,13 @@ App Store apps through `mas`), links the dotfiles, runs every `*/install.sh`,
 rebuilds the Dock, lists what's left for you to do, runs `doctor.sh` and offers
 to restart. It's safe to run again.
 
-Moving from another Mac: follow [`docs/new-machine.md`](docs/new-machine.md),
-which starts with what to do on the old Mac (push unfinished work, browser sync,
-WireGuard, Claude Code history). With Claude Code: clone the repo, start
-`claude` inside it, and ask it to set up this Mac.
+Moving from another Mac: first run `migrate-out.sh` on the old one. It lists
+unpushed work, reports what this repo doesn't track yet, and packs the private
+files (Claude Code history, credentials, SSH keys, browser sessions, WireGuard)
+into one encrypted bundle to AirDrop over. `bootstrap.sh` restores it with
+`migrate-in.sh`. The full order is in [`docs/new-machine.md`](docs/new-machine.md).
+With Claude Code: clone the repo, start `claude` inside it, and ask it to set up
+this Mac.
 
 Clone to `~/workspace/dotfiles`: the symlinks, iTerm2 and the git identity rules
 point there.
@@ -44,6 +47,9 @@ identities, languages. Exits 1 if anything fails.
 | `claude/settings.json` | Claude Code settings, linked to `~/.claude/settings.json` |
 | `git/identity-*.gitconfig` | personal and work identities, picked by `gitconfig` rules |
 | `git/list-recent-repos.sh`, `git/clone-repos.sh` | list active repos on the old Mac, clone them on the new one |
+| `migrate-out.sh`, `migrate-in.sh` | encrypted bundle of private files, from the old Mac to the new one |
+| `ssh/` | `~/.ssh/config` and the public keys (private keys never) |
+| `homebrew/check-brewfile.sh` | is every Brewfile entry still available? Runs weekly as a GitHub Action |
 | `osx/install.sh`, `osx/dock.sh` | macOS settings and Dock layout |
 | `iterm2/` | iTerm2 loads its settings from here and saves changes back |
 
@@ -61,9 +67,9 @@ export MOCHI_API_KEY="..."
 EOF
 ```
 
-Also never in this repo, to bring over by hand: SSH keys and `~/.ssh/config`
-(see `docs/new-machine.md`), `~/.aws`, `~/.aws-personal`, `~/.netrc`,
-`~/.pgpass`, `~/.npmrc`.
+Also never in this repo: SSH private keys, `~/.aws`, `~/.aws-personal`,
+`~/.netrc`, `~/.pgpass`, `~/.npmrc`. `migrate-out.sh` carries them, encrypted,
+to a new Mac.
 
 ## Git identities
 
@@ -85,8 +91,12 @@ Personal repos use the `github-rfloriano` SSH host alias (see
 
 ```sh
 brew bundle dump --file=- --no-vscode | diff Brewfile -   # what changed?
-brew bundle check --verbose                              # anything missing?
+brew bundle check --verbose                              # anything missing here?
+sh homebrew/check-brewfile.sh                            # anything gone from Homebrew?
 ```
+
+A weekly GitHub Action runs the last one and opens an issue when an entry
+disappears.
 
 ## Thanks
 

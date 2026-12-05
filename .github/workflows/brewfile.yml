@@ -1,0 +1,48 @@
+# Weekly: check that every Brewfile entry still exists (homebrew/check-brewfile.sh),
+# so a removed or renamed app is fixed before the next new Mac, not during it.
+# Opens one issue when something breaks, comments while it stays broken, and
+# closes it when everything is available again.
+name: Brewfile check
+
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Mondays, 09:00 UTC
+  workflow_dispatch:
+  push:
+    paths: [Brewfile, homebrew/check-brewfile.sh, .github/workflows/brewfile.yml]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Brewfile
+        id: check
+        run: |
+          set +e
+          sh homebrew/check-brewfile.sh > result.txt 2>&1
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          cat result.txt
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Brewfile: entries no longer available"
+        run: |
+          issue=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
+          if [ "${{ steps.check.outputs.status }}" != "0" ]; then
+            body=$(printf 'The weekly check found Brewfile entries that need fixing (rename, replace, or comment out with the reason):\n\n```\n%s\n```\n\nRun: %s' "$(cat result.txt)" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")
+            if [ -n "$issue" ]; then
+              gh issue comment "$issue" --body "$body"
+            else
+              gh issue create --title "$TITLE" --body "$body"
+            fi
+            exit 1
+          elif [ -n "$issue" ]; then
+            gh issue close "$issue" --comment "Every Brewfile entry is available again."
+          fi

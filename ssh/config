@@ -1,0 +1,24 @@
+# ~/.ssh/config, linked by ssh/install.sh.
+#
+# github.com is the work account (rfloriano-tc); personal repos use the
+# github-rfloriano alias (account rfloriano). The keys come from the files in
+# ~/.ssh or, if Proton Pass is the SSH agent, from Proton Pass: ssh then finds
+# the matching key in the agent through the .pub files this repo provides.
+
+Host github-rfloriano
+  HostName github.com
+  AddKeysToAgent yes
+  UseKeychain yes
+  IdentityFile ~/.ssh/id_ed25519_rfloriano
+  IdentitiesOnly yes
+
+Host github.com
+  HostName github.com
+  AddKeysToAgent yes
+  UseKeychain yes
+  IdentityFile ~/.ssh/id_rsilva_wavelo
+  IdentitiesOnly yes
+
+Host *
+  AddKeysToAgent yes
+  UseKeychain yes
