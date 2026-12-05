@@ -134,7 +134,7 @@ cask 'google-drive'
 cask 'iterm2'
 cask 'keka'
 cask 'logi-options+'
-cask 'paragon-ntfs'
+# cask 'paragon-ntfs'   # cask still ships v17, which refuses macOS 27; install v18 from paragon-software.com/home/ntfs-mac until Homebrew catches up
 cask 'parallels'
 cask 'postico'
 cask 'postman'
