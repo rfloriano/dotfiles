@@ -137,7 +137,7 @@ Run these inside `zsh -i -c '...'`: `zshrc` lazy-loads pyenv and nvm. Install th
 | Python | pyenv, global `3` (resolves to 3.14.4). Also had 3.13.0, 3.12.0, 2.7.18 | `pyenv install 3.14.4 && pyenv global 3` |
 | Node | nvm, default alias `node` (v24.9.0). Also had 22.20.0, 20.5.0, 18.17.0, 14.x | `nvm install node && nvm alias default node` |
 | npm globals | `@google/gemini-cli` `@smartthings/cli` `wscat` `tls-test` `yarn` | `npm install -g <those>` |
-| Go | Homebrew `go`; 61 tools in `go/tools.txt` | run the install command in that file's header |
+| Go | Homebrew `go`; 61 tools, now trimmed to the 4 everyday ones in `go/tools.txt` (the rest kept there as a commented reference) | run the install command in that file's header |
 | Rust | Homebrew `rustup` (keg-only; `zshrc` puts it on PATH), `stable` toolchain; cargo: `sqlx-cli`, `wps` | `rustup default stable && cargo install sqlx-cli wps` |
 | uv tools | `poetry` `yt-dlp` `mlx-whisper` | `uv tool install <each>` |
 | Ruby | shell used macOS's built-in Ruby; rbenv (3.2.2) and rvm (3.1.2) were installed but not activated | ask the user before installing anything |
