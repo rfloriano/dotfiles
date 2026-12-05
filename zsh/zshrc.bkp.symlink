@@ -255,7 +255,7 @@ complete -o nospace -C /opt/homebrew/bin/nomad nomad
 
 eval "$(temporal completion zsh)"
 
-# RUBYGEMS_GITHUB_TOKEN and other secrets live in ~/.zshrc.local (not in git)
+# RUBYGEMS_GITHUB_TOKEN and other secrets live in ~/.zshrc.secrets (not in git)
 
 export GIT_SSH_COMMAND="ssh -i ~/.ssh/tucows_id_rsa.pub" # Use the tucows_id_rsa.pub key for git
 

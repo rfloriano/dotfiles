@@ -19,22 +19,22 @@ make setup
 
 Clone to `~/workspace/dotfiles`: the symlinks and the iTerm2 prefs folder point there.
 
-## Secrets: `~/.zshrc.local`
+## Secrets: `~/.zshrc.secrets`
 
-This repo is **public**. Tokens and other machine-only settings go in
-`~/.zshrc.local` (never committed), which `zshrc` sources last.
+This repo is **public**. Tokens and other secrets go in
+`~/.zshrc.secrets` (never committed), which `zshrc` sources last.
 Recreate it on each machine, e.g.:
 
 ```sh
 umask 077
-cat > ~/.zshrc.local <<'EOF'
+cat > ~/.zshrc.secrets <<'EOF'
 export RUBYGEMS_GITHUB_TOKEN="..."   # from 1Password
 EOF
 ```
 
 ## Things to bring over by hand (not in this repo)
 
-- `~/.zshrc.local` (see above)
+- `~/.zshrc.secrets` (see above)
 - SSH keys and `~/.ssh/config`; the git identities use
   `~/.ssh/id_ed25519_rfloriano.pub` and `~/.ssh/id_rsilva_wavelo.pub`
 - `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc` (contain credentials)

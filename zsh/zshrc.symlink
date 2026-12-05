@@ -257,7 +257,7 @@ complete -o nospace -C /opt/homebrew/bin/nomad nomad
 
 command -v temporal >/dev/null && eval "$(temporal completion zsh)"
 
-# RUBYGEMS_GITHUB_TOKEN and other secrets live in ~/.zshrc.local (not in git)
+# RUBYGEMS_GITHUB_TOKEN and other secrets live in ~/.zshrc.secrets (not in git)
 command -v gh >/dev/null && export GITHUB_PERSONAL_ACCESS_TOKEN=$(gh auth token 2>/dev/null)
 
 export GIT_SSH_COMMAND="ssh -i ~/.ssh/tucows_id_rsa.pub" # Use the tucows_id_rsa.pub key for git
@@ -302,5 +302,5 @@ ASYNCAPI_AC_ZSH_SETUP_PATH=/Users/rfloriano/Library/Caches/@asyncapi/cli/autocom
 # Added by Antigravity CLI installer
 export PATH="/Users/rfloriano/.local/bin:$PATH"
 
-# Machine-local overrides and secrets (not tracked in git). Keep this last.
-[[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
+# Secrets: tokens etc. (not tracked in git). Keep this last.
+[[ -f ~/.zshrc.secrets ]] && source ~/.zshrc.secrets
