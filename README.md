@@ -19,6 +19,10 @@ make setup
 
 Clone to `~/workspace/dotfiles`: the symlinks and the iTerm2 prefs folder point there.
 
+With Claude Code: clone the repo, start `claude` inside it, and ask it to set up
+this Mac. It follows [`docs/new-machine.md`](docs/new-machine.md), the full
+checklist (SSH keys, language versions, apps, iTerm2).
+
 ## Secrets: `~/.zshrc.secrets`
 
 This repo is **public**. Tokens and other secrets go in
