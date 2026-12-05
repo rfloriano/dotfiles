@@ -42,10 +42,14 @@ fi
 echo "  $bundle"
 
 step "Decrypting"
-if [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
-  printf '  Passphrase (from Proton Pass): '; read -rs MIGRATION_PASSPHRASE; echo
-  export MIGRATION_PASSPHRASE
+if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ -n "${MIGRATION_PASSPHRASE_FILE:-}" ]; then
+  MIGRATION_PASSPHRASE=$(cat "$MIGRATION_PASSPHRASE_FILE") || exit 1
 fi
+if [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
+  [ -t 0 ] || { echo "  No terminal to ask for the passphrase: set MIGRATION_PASSPHRASE_FILE."; exit 1; }
+  printf '  Passphrase (from Proton Pass): '; read -rs MIGRATION_PASSPHRASE; echo
+fi
+export MIGRATION_PASSPHRASE
 /usr/bin/openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:MIGRATION_PASSPHRASE \
   -in "$bundle" | tar -xzf - -C "$STAGE" || { echo "  Wrong passphrase, or the file is damaged."; exit 1; }
 B=$STAGE

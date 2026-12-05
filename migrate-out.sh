@@ -4,6 +4,10 @@
 #
 #   ~/workspace/dotfiles/migrate-out.sh
 #
+# Without a terminal (e.g. run by Claude Code), give the passphrase in a file:
+#   umask 077; openssl rand -base64 32 > ~/Desktop/migration-passphrase.txt
+#   MIGRATION_PASSPHRASE_FILE=~/Desktop/migration-passphrase.txt migrate-out.sh
+#
 # 1. Lists repos with work that isn't on a remote (unpushed commits, changed
 #    files, stashes) and packs them as they are, so nothing needs pushing.
 # 2. Reports what this repo doesn't track yet (apps, macOS settings, Dock).
@@ -168,6 +172,14 @@ echo "  $(du -h "$STAGE/bundle.tgz" | cut -f1) before encryption"
 
 # ---------------------------------------------------------------------------
 step "Encrypting"
+if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ -n "${MIGRATION_PASSPHRASE_FILE:-}" ]; then
+  MIGRATION_PASSPHRASE=$(cat "$MIGRATION_PASSPHRASE_FILE") || exit 1
+  export MIGRATION_PASSPHRASE
+fi
+if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ ! -t 0 ]; then
+  echo "  No terminal to ask for a passphrase: set MIGRATION_PASSPHRASE_FILE to a file holding it."
+  exit 1
+fi
 if [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
   while :; do
     printf '  Passphrase (save it in Proton Pass): '; read -rs p1; echo
