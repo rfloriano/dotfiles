@@ -8,12 +8,17 @@ defaults write -g ApplePressAndHoldEnabled -bool false
 # Show the ~/Library folder.
 chflags nohidden ~/Library
 
+# Safari keeps its settings in a protected container: the Safari lines below only
+# work if the terminal running this script has Full Disk Access (System Settings ›
+# Privacy & Security). Quit Safari first.
+
 # Hide Safari's bookmark bar.
 defaults write com.apple.Safari ShowFavoritesBar -bool false
 
 # Set up Safari for development.
 defaults write com.apple.Safari IncludeInternalDebugMenu -bool true
 defaults write com.apple.Safari IncludeDevelopMenu -bool true
+defaults write com.apple.Safari.SandboxBroker ShowDevelopMenu -bool true
 defaults write com.apple.Safari WebKitDeveloperExtrasEnabledPreferenceKey -bool true
 defaults write com.apple.Safari "com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled" -bool true
 defaults write NSGlobalDomain WebKitDeveloperExtras -bool true
@@ -83,6 +88,19 @@ defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
 defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
 defaults write -g com.apple.mouse.tapBehavior -int 1
 defaults -currentHost write -g com.apple.mouse.tapBehavior -int 1
+
+# Trackpad: Force Click off, no two-finger swipe between pages,
+# Control + scroll zooms the screen (Accessibility zoom)
+defaults write -g com.apple.trackpad.forceClick -bool false
+defaults write -g AppleEnableSwipeNavigateWithScrolls -bool false
+defaults write com.apple.AppleMultitouchTrackpad HIDScrollZoomModifierMask -int 262144
+defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad HIDScrollZoomModifierMask -int 262144
+
+# Pointer speeds: trackpad, mouse tracking, mouse scrolling, double-click
+defaults write -g com.apple.trackpad.scaling -float 1
+defaults write -g com.apple.mouse.scaling -float 1.5
+defaults write -g com.apple.scrollwheel.scaling -float 0.5
+defaults write -g com.apple.mouse.doubleClickThreshold -float 0.5
 
 # Dark mode
 defaults write -g AppleInterfaceStyle -string Dark
