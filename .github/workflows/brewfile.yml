@@ -25,6 +25,7 @@ jobs:
         id: check
         run: |
           set +e
+          brew --version | head -1
           sh homebrew/check-brewfile.sh > result.txt 2>&1
           echo "status=$?" >> "$GITHUB_OUTPUT"
           cat result.txt

@@ -9,12 +9,15 @@
 
 BREWFILE=${1:-$(dirname "$0")/../Brewfile}
 problems=0
+err=$(mktemp)
+trap 'rm -f "$err"' EXIT
+why() { head -1 "$err" | sed 's/^Error: //'; }
 report() { echo "$1"; problems=$((problems + 1)); }
 
 # Third-party taps must be tapped (and trusted) before their formulae resolve.
 grep "^tap '" "$BREWFILE" | cut -d"'" -f2 | while IFS= read -r tap; do
   brew tap "$tap" >/dev/null 2>&1 || echo "tap $tap: can't be tapped"
-  brew trust "$tap" >/dev/null 2>&1
+  brew trust "$tap" >/dev/null 2>&1 || echo "tap $tap: can't be trusted ($(brew trust "$tap" 2>&1 | head -1))"
 done
 
 while IFS= read -r line; do
@@ -22,14 +25,14 @@ while IFS= read -r line; do
   name=$(echo "$line" | cut -d"'" -f2)
   case $kind in
     brew)
-      json=$(brew info --json=v2 --formula "$name" 2>/dev/null) ||
-        { report "brew '$name': no longer in Homebrew (renamed or removed?)"; continue; }
+      json=$(brew info --json=v2 --formula "$name" 2>"$err") ||
+        { report "brew '$name': not found: $(why)"; continue; }
       status=$(printf "%s" "$json" | jq -r '.formulae[0] | if .disabled then "disabled: \(.disable_reason // "")" elif .deprecated then "deprecated: \(.deprecation_reason // "")" else "" end')
       [ -n "$status" ] && report "brew '$name': $status"
       ;;
     cask)
-      json=$(brew info --json=v2 --cask "$name" 2>/dev/null) ||
-        { report "cask '$name': no longer in Homebrew (renamed or removed?)"; continue; }
+      json=$(brew info --json=v2 --cask "$name" 2>"$err") ||
+        { report "cask '$name': not found: $(why)"; continue; }
       status=$(printf "%s" "$json" | jq -r '.casks[0] | if .disabled then "disabled: \(.disable_reason // "")" elif .deprecated then "deprecated: \(.deprecation_reason // "")" else "" end')
       [ -n "$status" ] && report "cask '$name': $status"
       ;;
