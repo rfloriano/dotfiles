@@ -91,7 +91,7 @@ Work tools: `zshrc` sources `~/workspace/tucows/monos-architecture/toolbelt/tuco
 - WireGuard: Import Tunnel(s) from File, pick the zip in `~/Downloads`, allow the VPN configuration, delete the zip.
 - Accessibility and other permission prompts as apps ask.
 - The bundle's report (`~/Downloads/migration-report.txt`) lists apps and settings the repo doesn't track: ask the user which to add. Add apps Homebrew has (`brew search --cask`) under `# --- Apps ---`, App Store ones as `mas` entries (`mas search <name>` gives the id), settings to `osx/install.sh`.
-- A cask can exist yet not support a new macOS version: open each app once. Paragon NTFS: the cask ships v17 (macOS ≤ 26), so it is commented out in the Brewfile; install v18 from Paragon (`dl.paragon-software.com/demo/ntfsmac18_trial.dmg`).
+- A cask can exist yet not support a new macOS version: open each app once. Paragon NTFS: the cask ships v17 (macOS ≤ 26), so it is commented out in the Brewfile; install v18 from Paragon (`dl.paragon-software.com/demo/ntfsmac18_trial.dmg`). It's a kernel extension: on Apple Silicon it needs Recovery mode (hold the power button › Options › Startup Security Utility › Reduced Security, allow kernel extensions from identified developers), then approving Paragon in Privacy & Security and a restart. The user does this when convenient.
 
 ### 8. Check and restart
 
