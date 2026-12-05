@@ -73,7 +73,13 @@ sh ~/workspace/dotfiles/osx/install.sh                                     # wit
 grep -v 'scutil --set HostName' ~/workspace/dotfiles/osx/install.sh | sh  # keep the current name
 ```
 
-**Check:** `defaults read -g KeyRepeat` prints `1`, and `dscl . -read ~ UserShell` shows `/bin/zsh`.
+Then rebuild the Dock (after step 3, which installs `dockutil` and the apps; anything not installed is skipped):
+
+```sh
+sh ~/workspace/dotfiles/osx/dock.sh
+```
+
+**Check:** `defaults read -g KeyRepeat` prints `1`, `dscl . -read ~ UserShell` shows `/bin/zsh`, and `dockutil --list` ends with Firefox, Claude and Downloads.
 
 ## 6. iTerm2
 
