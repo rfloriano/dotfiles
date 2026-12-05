@@ -87,7 +87,20 @@ if [ ! -d "$B/.claude" ]; then
 elif running claude; then
   echo "  Claude Code is running: quit every session and run migrate-in.sh again for this part."
 else
-  [ -d "$B/.claude-work" ] && restore .claude-work
+  # Work profile: all of it on a fresh Mac; otherwise add only what's missing.
+  if [ -d "$B/.claude-work" ]; then
+    if [ -e "$HOME/.claude-work" ]; then
+      rsync -a --ignore-existing --exclude 'sessions/' --exclude 'history.jsonl' "$B/.claude-work/" "$HOME/.claude-work/"
+      if [ -f "$B/.claude-work/history.jsonl" ]; then
+        cat "$B/.claude-work/history.jsonl" "$HOME/.claude-work/history.jsonl" 2>/dev/null | awk '!seen[$0]++' \
+          > "$HOME/.claude-work/history.jsonl.new" && chmod 600 "$HOME/.claude-work/history.jsonl.new" &&
+          mv "$HOME/.claude-work/history.jsonl.new" "$HOME/.claude-work/history.jsonl"
+      fi
+      echo "  ~/.claude-work: added what was missing"
+    else
+      restore .claude-work
+    fi
+  fi
   mkdir -p "$HOME/.claude"
   # Conversations, memory, skills, plugins: add what's missing. settings.json is tracked in the repo.
   rsync -a --ignore-existing --exclude 'sessions/' --exclude 'settings.json' --exclude 'history.jsonl' \
