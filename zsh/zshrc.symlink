@@ -198,7 +198,8 @@ export GOPATH=$HOME/workspace/go
 # export GO111MODULE=auto
 export PATH="$PATH:$GOPATH/bin"
 
-# Rust setup
+# Rust setup: Homebrew's rustup is keg-only, so put its toolchain proxies (cargo, rustc) on PATH
+[[ -d /opt/homebrew/opt/rustup/bin ]] && export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 export PATH="$PATH:$HOME/.cargo/bin"
 
 # Java
