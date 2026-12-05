@@ -2,3 +2,9 @@
 *~
 *.swp
 *.bkp
+.cursor/*
+
+**/.claude/settings.local.json
+
+# Connect handoff notes kept out of the repo (wavelo-monorepo)
+docs/domains/connect/backlog/

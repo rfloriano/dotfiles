@@ -5,6 +5,9 @@
 	identity-unset = "! git config --global --unset \"user.identities.$1.name\"; git config -global --unset \"user.identities.$1.email\"; git config -global --unset \"user.identities.$1.signingKey\"; :"
 	identity-use = "! git config user.name \"$(git config user.identities.$1.name)\"; git config user.email \"$(git config user.identities.$1.email)\"; :"
 
+[rebase]
+	autosquash = true
+
 [color]
         diff = auto
         status = auto
@@ -16,11 +19,11 @@
 [credential]
 	helper = store
 
-[url "git@github-tucows:tucowsinc/"]
-    insteadOf = git@github.com:tucowsinc/
+# [url "git@github-tucows:tucowsinc/"]
+#     insteadOf = git@github.com:tucowsinc/
 
-[url "git@github-tucows:rfloriano-tc/"]
-    insteadOf = git@github.com:rfloriano-tc/
+# [url "git@github-tucows:rfloriano-tc/"]
+#     insteadOf = git@github.com:rfloriano-tc/
 
 [user]
 	useConfigOnly = true
@@ -30,10 +33,21 @@
 [user "identities.tucows"]
 	name = Rafael Floriano da Silva
 	email = rsilva@tucowsinc.com
+	signingKey = ~/.ssh/id_rsilva_wavelo.pub
 
 [user "identities.rfloriano"]
-	name = rfloriano
+	name = Rafael Floriano da Silva
 	email = rflorianobr@gmail.com
+	signingKey = ~/.ssh/id_ed25519_rfloriano.pub
 
 [core]
 	excludesFile = ~/.gitignore_global
+
+[url "ssh://git@github.com/tucowsinc"]
+	insteadOf = https://github.com/tucowsinc
+[credential "https://github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !/opt/homebrew/bin/gh auth git-credential
