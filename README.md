@@ -1,45 +1,71 @@
 # dotfiles
 
-## install
-
-With a reseted Mac OS machine, run this:
+## Install on a new Mac
 
 ```sh
-curl -L https://github.com/rfloriano/dotfiles/archive/master.zip -o dotfiles.zip
-unzip dotfiles.zip
-cd dotfiles-master
+xcode-select --install            # git + compilers
+mkdir -p ~/workspace
+git clone https://github.com/rfloriano/dotfiles.git ~/workspace/dotfiles
+cd ~/workspace/dotfiles
 make setup
 ```
 
-## Setting up iTerm2
+`make setup` runs `bootstrap.sh`, which:
 
-Thanks to a [great blog post][blog-post] by Trevor Brown, I learned that you can quickly set up iTerm2 by exporting your profile. Here are the steps.
+1. installs Homebrew (if missing),
+2. runs `brew bundle` with the `Brewfile`, then every `*/install.sh`
+   (oh-my-zsh + plugins, fonts, node, python, macOS defaults),
+3. symlinks every `*/*.symlink` file to `~/.<name>` (`dotfiles.sh`).
 
-1. Open iTerm2.
-1. Select iTerm2 > Preferences.
-1. Under the General tab, check the box labeled "Load preferences from a custom folder or URL:"
-1. Press "Browse" and point it to `~/dotfiles/machines/<hostname>/com.googlecode.iterm2.plist`.
-1. Restart iTerm2.
+Clone to `~/workspace/dotfiles`: the symlinks and the iTerm2 prefs folder point there.
 
+## Secrets: `~/.zshrc.local`
 
-This will symlink the appropriate files in `.dotfiles` to your home directory.
-Everything is configured and tweaked within `~/.dotfiles`.
+This repo is **public**. Tokens and other machine-only settings go in
+`~/.zshrc.local` (never committed), which `zshrc` sources last.
+Recreate it on each machine, e.g.:
 
-The main file you'll want to change right off the bat is `zsh/zshrc.symlink`,
-which sets up a few paths that'll be different on your particular machine.
+```sh
+umask 077
+cat > ~/.zshrc.local <<'EOF'
+export RUBYGEMS_GITHUB_TOKEN="..."   # from 1Password
+EOF
+```
 
-Also change the git.gitconfig.symlink file to have your data.
+## Things to bring over by hand (not in this repo)
 
-`dot` is a simple script that installs some dependencies, sets sane OS X
-defaults, and so on. Tweak this script, and occasionally run `dot` from
-time to time to keep your environment fresh and up-to-date. You can find
-this script in `bin/`.
+- `~/.zshrc.local` (see above)
+- SSH keys and `~/.ssh/config`; the git identities use
+  `~/.ssh/id_ed25519_rfloriano.pub` and `~/.ssh/id_rsilva_wavelo.pub`
+- `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc` (contain credentials)
+- `gh auth login`, `op` (1Password CLI) sign-in
+- Rectangle / Rectangle Pro: import `rectangle/*.json` from the app's settings
+- VS Code: Settings Sync (auto-download + auto-upload), then restart
 
-Rename your mac on terminal like `osx/install.sh` says.
+## iTerm2
 
-On your vscode download Settings Sync, mark auto-download and auto-upload settings and restart vscode
+1. iTerm2 > Settings > General > Settings.
+2. Check "Load settings from a custom folder or URL" and point it at
+   `~/workspace/dotfiles/iterm2`.
+3. Set "Save changes" to "Automatically", then restart iTerm2.
 
-## thanks
+## Git identities
 
-I forked [holman](http://github.com/holman)' excellent
+`git/gitconfig.symlink` defines `identity-use` / `identity-unset` aliases
+and two identities (`rfloriano`, `tucows`). In a repo:
+
+```sh
+git identity-use rfloriano
+```
+
+## Keeping the Brewfile current
+
+```sh
+brew bundle dump --file=- --no-vscode | diff Brewfile -   # what changed?
+brew bundle check                                        # anything missing?
+```
+
+## Thanks
+
+Forked from [holman](http://github.com/holman)'s excellent
 [dotfiles](http://github.com/holman/dotfiles), changed some stuff.
