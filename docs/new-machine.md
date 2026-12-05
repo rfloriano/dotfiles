@@ -1,111 +1,52 @@
-# Setting up a new Mac
+# Moving to a new Mac
 
-Goal: the new Mac works like the old one, as described in each step. Go in order. Every step ends with a **Check**; the step is done when its check passes. If a check fails, fix it before moving on, or get the user's explicit OK to skip it.
+Goal: the new Mac works like the old one. `bootstrap.sh` does almost everything; this guide covers what it can't: what to do on the old Mac first, the steps only the user can do, and how to check the result. Go in order.
 
 ## Ground rules
 
-- **The user runs anything that needs a password or a window**: `sudo`, installers, sign-ins, System Settings. Give them the exact command to run in their terminal (or as `! <command>` in Claude Code), then run the check yourself. Your Bash tool can't answer password prompts.
-- **The user types secret values.** You create files with empty placeholders; the user fills them from 1Password.
-- The repo lives at `~/workspace/dotfiles`; the symlinks and iTerm2 point there.
-- `make setup` does steps 3–6 in one go. Doing them one at a time here lets each be checked and hands the `sudo` parts to the user.
-- The old Mac was an Apple Silicon Mac (arm64), so Homebrew is at `/opt/homebrew`.
+- **The user runs `bootstrap.sh` and anything with `sudo` in Terminal or iTerm2.** Claude Code's `!` prefix and Bash tool have no terminal, so `sudo`, password prompts, `mas install` and Homebrew's installer fail there ("a terminal is required to read the password"). Give the user the command, then run the check yourself.
+- **The user types secret values.** Create files with empty placeholders; the user fills them in. Never send tokens, keys or the browsers' Safe Storage keys through chat.
+- The repo lives at `~/workspace/dotfiles`; the symlinks, iTerm2 and `git/identity-*.gitconfig` point there.
+- `doctor.sh` checks everything this guide sets up. Run it whenever you need to know where things stand.
 
-## 1. Command Line Tools and Homebrew (user)
+## A. On the old Mac, before switching
+
+1. **Push unfinished work.** `sh ~/workspace/dotfiles/git/list-recent-repos.sh > ~/Desktop/repos.tsv` lists every repo active in the last 6 months with unpushed commits, uncommitted files and stashes. A fresh clone gets only what's on a remote: push what matters (a `wip/` branch is fine). Branches that exist only locally are left behind otherwise.
+2. **Browser sync on** (Brave Sync, Chrome Sync). Copying a Chromium profile to another Mac loses its extensions: the extension list is signed with a key tied to the machine. Sync brings extensions, bookmarks, history and passwords; open tabs appear under History › Tabs from other devices.
+3. **WireGuard:** Manage Tunnels › ⋯ › Export Tunnels to Zip. The zip holds private keys: move it by hand, delete it after.
+4. **Claude Code history** (settings are in the repo; conversations aren't). With Claude Code quit:
+   ```sh
+   cd ~ && tar -czf ~/Desktop/claude-profiles.tgz --exclude='.claude*/cache' --exclude='.claude*/telemetry' \
+     --exclude='.claude*/shell-snapshots' --exclude='.claude*/session-env' --exclude='.claude*/statsig' \
+     .claude .claude-work .claude.json
+   ```
+5. Credential files: SSH keys (table in B.2), `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc`, and the values in `~/.zshrc.secrets`.
+6. Move `repos.tsv`, the WireGuard zip and `claude-profiles.tgz` to the new Mac (AirDrop). They're private: never commit them; delete them on both Macs when done.
+
+## B. On the new Mac
+
+### 1. Bootstrap (user, in Terminal)
 
 ```sh
 xcode-select --install
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
-
-**Check:** `/opt/homebrew/bin/brew --version` prints a version. In your own shells, run `eval "$(/opt/homebrew/bin/brew shellenv)"` first until step 4 puts brew on `PATH`.
-
-## 2. Clone the repo
-
-```sh
 mkdir -p ~/workspace && git clone https://github.com/rfloriano/dotfiles.git ~/workspace/dotfiles
+~/workspace/dotfiles/bootstrap.sh
 ```
 
-HTTPS works without SSH keys; step 7 switches the remote to SSH.
+It asks for the password once, checks Full Disk Access (Safari's settings and browser data need it; it opens the settings page), waits for the App Store sign-in (for the `mas` entries), then installs Homebrew, trusts the Brewfile's taps, links the dotfiles, runs `brew bundle` and every `*/install.sh` (oh-my-zsh, fonts, macOS settings, iTerm2's settings folder, latest Python and Node, Go tools, Claude Code settings), rebuilds the Dock, lists the manual steps below, runs `doctor.sh` and offers to restart.
 
-**Check:** `git -C ~/workspace/dotfiles log -1` shows the latest commit.
+When a Brewfile entry fails because Homebrew renamed or removed it, find the replacement with `brew search --cask <name>`, update the Brewfile and commit. Disabled formulae stay commented out with the reason.
 
-## 3. Homebrew packages (user)
-
-```sh
-brew bundle --file=~/workspace/dotfiles/Brewfile
-```
-
-This takes a long time, and some casks ask for a password, which is why the user runs it. When a cask fails because it was renamed or discontinued, find the replacement with `brew search --cask <name>`, update the `Brewfile`, and commit it (see `CLAUDE.md` for how to push).
-
-**Check:** `brew bundle check --file=~/workspace/dotfiles/Brewfile --verbose` reports nothing missing, apart from entries the user agreed to drop.
-
-## 4. Symlinks and shell
-
-```sh
-rm -f ~/.profile ~/.bashrc ~/.zprofile   # same as bootstrap.sh; installers re-add what they need
-cd ~/workspace/dotfiles && ./dotfiles.sh # links ~/.zshrc, ~/.zshrc.bkp, ~/.gitconfig, ~/.gitignore_global
-sh zsh/install.sh                        # oh-my-zsh + zsh-completions + zsh-syntax-highlighting
-sh fonts/install.sh                      # powerline fonts
-```
-
-Create the secrets file, then ask the user to fill in or delete the placeholder:
-
-```sh
-umask 077; [ -f ~/.zshrc.secrets ] || printf '%s\n' \
-  '# Secrets: never committed. Sourced last by ~/.zshrc.' \
-  '# export RUBYGEMS_GITHUB_TOKEN=""  # GitHub token (read:packages), only if private gems are needed' \
-  > ~/.zshrc.secrets
-```
-
-Work setup (ask the user): `zshrc` sources `~/workspace/tucows/monos-architecture/toolbelt/tucows/envs.sh` when that file exists, which brings the Tucows Vault/Nomad helpers. Clone that repo only if the user wants the work tools.
-
-**Check:**
-- `readlink ~/.zshrc ~/.gitconfig ~/.gitignore_global ~/.zshrc.bkp` all point into `~/workspace/dotfiles`.
-- `stat -f %Lp ~/.zshrc.secrets` prints `600`.
-- `zsh -i -c exit` prints nothing. Any output is an error to fix, usually a tool from step 3 or 8 that's still missing.
-
-## 5. macOS defaults (user)
-
-`osx/install.sh` sets keyboard repeat, Finder, Safari and Dock defaults and the login shell. It also renames the Mac to `rfloriano-mac`; the old Mac was named `KQ37QW9DYQ-MacBook-Pro`, a name its employer's IT assigned. Ask whether to rename, then have the user run one of:
-
-```sh
-sh ~/workspace/dotfiles/osx/install.sh                                     # with rename
-grep -v 'scutil --set HostName' ~/workspace/dotfiles/osx/install.sh | sh  # keep the current name
-```
-
-Then rebuild the Dock (after step 3, which installs `dockutil` and the apps; anything not installed is skipped):
-
-```sh
-sh ~/workspace/dotfiles/osx/dock.sh
-```
-
-**Check:** `defaults read -g KeyRepeat` prints `1`, `dscl . -read ~ UserShell` shows `/bin/zsh`, and `dockutil --list` ends with Firefox, Claude and Downloads.
-
-## 6. iTerm2
-
-iTerm2 loads its settings from `iterm2/` in this repo and saves changes back there. With iTerm2 **not running**:
-
-```sh
-defaults write com.googlecode.iterm2 LoadPrefsFromCustomFolder -bool true
-defaults write com.googlecode.iterm2 PrefsCustomFolder -string "$HOME/workspace/dotfiles/iterm2"
-defaults write com.googlecode.iterm2 NoSyncNeverRemindPrefsChangesLostForFile -bool true
-defaults write com.googlecode.iterm2 NoSyncNeverRemindPrefsChangesLostForFile_selection -int 0
-```
-
-**Check:** those four keys read back with the values above, and the user opens iTerm2 and confirms the profile looks familiar.
-
-## 7. SSH keys and GitHub (user brings the keys)
-
-Keys on the old Mac (copy them from the old Mac or 1Password into `~/.ssh/`):
+### 2. SSH keys (user brings them)
 
 | Key | Used for |
 |---|---|
-| `id_ed25519_rfloriano` | personal GitHub `rfloriano`; its `.pub` signs personal commits |
-| `id_rsilva_wavelo` | work GitHub `rfloriano-tc`; its `.pub` signs work commits |
-| `tucows_id_rsa` | work; `zshrc` sets `GIT_SSH_COMMAND` to use it |
+| `id_ed25519_rfloriano` | personal GitHub `rfloriano` (host alias `github-rfloriano`) |
+| `id_rsilva_wavelo` | work GitHub `rfloriano-tc` (`github.com`) |
+| `tucows_id_rsa` | work servers (`*.tucows.systems`) |
 | `id_ed25519` | default key |
 
-Write `~/.ssh/config` exactly as on the old Mac:
+Write `~/.ssh/config`:
 
 ```
 Host github-rfloriano
@@ -127,43 +68,54 @@ Host *
   UseKeychain yes
 ```
 
-Then: `chmod 700 ~/.ssh && chmod 600 ~/.ssh/config ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo ~/.ssh/tucows_id_rsa`. The user runs `gh auth login` once for each account; the old Mac had the work account `rfloriano-tc` active. Finally, point the repo at SSH: `git -C ~/workspace/dotfiles remote set-url origin git@github.com:rfloriano/dotfiles.git`.
+Then `chmod 700 ~/.ssh && chmod 600 ~/.ssh/config ~/.ssh/id_ed25519 ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo ~/.ssh/tucows_id_rsa`. The GitHub keys have passphrases: the user stores them in the keychain once, in Terminal: `ssh-add --apple-use-keychain ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo`.
 
-**Check:**
-- `env -u GIT_SSH_COMMAND ssh -T git@github-rfloriano` says `Hi rfloriano!`
-- `env -u GIT_SSH_COMMAND ssh -T git@github.com` says `Hi rfloriano-tc!`
-- `gh auth status` lists both accounts.
+### 3. GitHub CLI (user, in Terminal, browser login)
 
-## 8. Languages and dev tools
+```sh
+gh auth login -h github.com -p ssh --skip-ssh-key -w   # rfloriano
+gh auth login -h github.com -p ssh --skip-ssh-key -w   # rfloriano-tc, last so it's active
+```
 
-Run these inside `zsh -i -c '...'`: `zshrc` lazy-loads pyenv and nvm. Install the defaults below, then ask the user which of the older versions they still need.
+The code to type in the browser is the `XXXX-XXXX` one `gh` prints, not a 2FA code. Tokens can't be copied from the old Mac: they live in its keychain, and old ones may be revoked.
 
-| Tool | Old Mac | Install |
-|---|---|---|
-| Python | pyenv, global `3` (resolves to 3.14.4). Also had 3.13.0, 3.12.0, 2.7.18 | `pyenv install 3.14.4 && pyenv global 3` |
-| Node | nvm, default alias `node` (v24.9.0). Also had 22.20.0, 20.5.0, 18.17.0, 14.x | `nvm install node && nvm alias default node` |
-| npm globals | `@google/gemini-cli` `@smartthings/cli` `wscat` `tls-test` `yarn` | `npm install -g <those>` |
-| Go | Homebrew `go`; 4 everyday tools in `go/tools.txt` (the old Mac had 61; the full list is in git history) | run the install command in that file's header |
-| Rust | Homebrew `rustup` (keg-only; `zshrc` puts it on PATH), `stable` toolchain; cargo: `sqlx-cli`, `wps` | `rustup default stable && cargo install sqlx-cli wps` |
-| uv tools | `poetry` `yt-dlp` `mlx-whisper` | `uv tool install <each>` |
-| Ruby | shell used macOS's built-in Ruby; rbenv (3.2.2) and rvm (3.1.2) were installed but not activated | ask the user before installing anything |
-| Java | `zshrc` adds `openjdk@11` to PATH, but it wasn't installed | skip unless asked |
+### 4. Claude Code
 
-**Check:** in a new `zsh -i`: `python --version` → 3.14.x, `node --version` → v24.x, `go version`, `cargo --version`, `poetry --version` and `gopls version` all succeed.
+- Sign in: `claude`, then `claude-work` (`CLAUDE_CONFIG_DIR=~/.claude-work`); `/login` in each.
+- History from `claude-profiles.tgz` — with every Claude Code session quit, in Terminal:
+  ```sh
+  S=$(mktemp -d ~/claude-restore.XXXX) && tar -xzf ~/Downloads/claude-profiles.tgz -C "$S"
+  [ -e ~/.claude-work ] || mv "$S/.claude-work" ~/.claude-work
+  rsync -a --ignore-existing --exclude 'sessions/' --exclude 'settings.json' "$S/.claude/" ~/.claude/
+  cat "$S/.claude/history.jsonl" ~/.claude/history.jsonl > ~/.claude/h && mv ~/.claude/h ~/.claude/history.jsonl
+  cp "$S/.claude/plugins/known_marketplaces.json" ~/.claude/plugins/
+  jq -s '.[1] + {mcpServers: ((.[0].mcpServers//{}) + (.[1].mcpServers//{})), projects: ((.[0].projects//{}) + (.[1].projects//{}))}' \
+    "$S/.claude.json" ~/.claude.json > ~/.claude.json.new && mv ~/.claude.json.new ~/.claude.json
+  rm -rf "$S"
+  ```
+- iTerm2 › **Install Claude Code Integration** (Python API + the status hooks in `claude/settings.json`).
+- Secrets the settings need (`MOCHI_API_KEY`) are exported from `~/.zshrc.secrets`.
 
-## 9. Apps and sign-ins (user)
+### 5. Repos
 
-- **Claude Code**: two profiles. `claude` uses `~/.claude` (personal); the `claude-work` alias uses `~/.claude-work`. Sign in to each.
-- **1Password** app and `op` CLI (`op signin`); `zshrc`'s VPN helper reads from it.
-- **Rectangle Pro**: import `rectangle/RectangleProConfig.json` in its settings.
-- **VS Code**: turn on Settings Sync.
-- **Apps the old Mac had outside Homebrew.** Go through the list with the user. For each app they want, install it with `brew install --cask` when `brew search --cask` finds it, and add it under `# --- Apps ---` in the `Brewfile` so it's tracked next time.
-  - App Store: CloudMounter, GarageBand, GIPHY CAPTURE, iMovie, Keynote, MonitorControlLite, NFC Tools for Desktop, Numbers, Pages, Record It Pro, Scan Thing, Scratch 3, Surfshark, The Unarchiver, WireGuard, Xcode
-  - Provided by the employer's IT (Self Service): Falcon, Self Service, XCreds, Ting Intranet
-  - Other: Adobe Acrobat Reader, Anki, Antigravity, Araxis Merge, Assinador Serpro, Bazecor, Bridge, Charles, ChatGPT, ChatGPT Atlas, Claude, Claude Work, Cursor, DaisyDisk, DiffusionBee, DisplayLink Manager, Fellow, Figma, FileZilla, Folx, Gemini, Google Drive, IRPF, Itau, LastPass, Logi Options+, macOS InstantView, Microsoft Teams, Notion, Notion Calendar, NTFS for Mac, Nutror, Obsidian, Ollama, Onyx, OpenEmu, Parallels Desktop, PDFelement, Perssua, Postico 2, Postman, Proton Authenticator, Proton Pass, PSequel, qFlipper, Rive, SideQuest, Signal, SoapUI, TeamViewer, Tenorshare iAnyGo, Upscayl, Wondershare Filmora, WSO2 Integrator
+```sh
+sh ~/workspace/dotfiles/git/clone-repos.sh ~/Downloads/repos.tsv          # the plan
+sh ~/workspace/dotfiles/git/clone-repos.sh ~/Downloads/repos.tsv --run    # clone
+```
 
-**Check:** the user confirms each sign-in and app choice.
+Ask the user about duplicate checkouts of the same repo (clone the most recent one) and odd per-repo emails before running. Identities come from `gitconfig` rules: personal remotes get `rflorianobr@gmail.com`, work ones (tucowsinc, or anything under `~/workspace/tucows/`) `rsilva@wavelo.com`. A branch the script reports as "only on the old Mac" needs pushing there first.
 
-## 10. Final report
+Work tools: `zshrc` sources `~/workspace/tucows/monos-architecture/toolbelt/tucows/envs.sh` when that file exists (Vault/Nomad helpers), so cloning that repo brings them.
 
-Run every **Check** from steps 1–8 again in one pass. Report to the user: what passed, what failed and why, and the manual items still open from step 9. Setup is done when every check passes or the user has accepted each remaining failure.
+### 6. Apps and sign-ins (user)
+
+- Proton Pass (personal passwords), 1Password (work; Settings › Developer › Integrate with 1Password CLI, for `zshrc`'s VPN helper).
+- Brave, Chrome: sign in to sync.
+- Rectangle Pro: licence (Paddle receipt "Your Rectangle Pro order" in Gmail), then import `rectangle/RectangleProConfig.json`.
+- WireGuard: Import Tunnel(s) from File, pick the zip, allow the VPN configuration.
+- Accessibility and other permission prompts as apps ask.
+- Apps not in the Brewfile: ask the user; add each one Homebrew has (`brew search --cask`) under `# --- Apps ---`, App Store ones as `mas` entries (`mas search <name>` gives the id).
+
+### 7. Check and restart
+
+Run `~/workspace/dotfiles/doctor.sh` and fix every `FAIL`, or get the user's OK to leave it. Then restart: natural scrolling, trackpad, mouse and keyboard settings only apply after logging in again. Delete the archives and the WireGuard zip on both Macs.

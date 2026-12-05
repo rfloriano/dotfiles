@@ -1,4 +1,15 @@
-pip3 install -r ./python/requirements.txt
+#!/bin/sh
+#
+# Python: the latest 3.x through pyenv as the global default, the packages in
+# python/requirements.txt, and poetry through uv.
 
-# pyenv install-latest plugin
-git clone https://github.com/momo-lab/pyenv-install-latest.git "$(pyenv root)"/plugins/pyenv-install-latest
+command -v pyenv >/dev/null || { echo "  pyenv missing: run brew bundle first"; exit 0; }
+
+latest=$(pyenv latest -k 3)
+pyenv install -s "$latest"
+pyenv global "$latest"
+pyenv exec pip install -q --upgrade pip
+pyenv exec pip install -q -r ./python/requirements.txt
+
+command -v uv >/dev/null && uv tool install -q poetry 2>/dev/null
+exit 0

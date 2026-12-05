@@ -1,5 +1,14 @@
-# link new zsh shell
-chsh -s /bin/zsh  # TODO: uncomment this line
+#!/bin/sh
+#
+# macOS settings. Needs sudo for the names and the login window; bootstrap.sh
+# asks for the password once beforehand. Some settings apply after a restart.
+
+# Login shell: zsh (macOS's default; chsh asks for a password, so only if needed)
+[ "$(dscl . -read ~ UserShell | awk '{print $2}')" = /bin/zsh ] || chsh -s /bin/zsh
+
+# Computer name: Finder/AirDrop name, Bonjour name and network hostname
+sudo scutil --set ComputerName rfloriano-mac
+sudo scutil --set LocalHostName rfloriano-mac
 sudo scutil --set HostName rfloriano-mac
 
 # Enabled key repeat.

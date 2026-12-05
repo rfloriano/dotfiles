@@ -70,10 +70,22 @@ while IFS="$(printf '\t')" read -r date path branch identity ssh unpushed dirty 
   case $branch in
     "(detached)") echo "  note: was on a detached HEAD; left on the default branch" ;;
     *)
-      if [ "$MODE" != "--run" ] || git -C "$dest" ls-remote --exit-code -h "$clone_name" "$branch" >/dev/null 2>&1; then
-        run git -C "$dest" checkout -q "$branch"
+      # The branch may be on a fork remote rather than the clone remote.
+      found=
+      if [ "$MODE" = "--run" ]; then
+        for r in $clone_name $(for p in $others; do echo "${p%%=*}"; done); do
+          git -C "$dest" ls-remote --exit-code -h "$r" "$branch" >/dev/null 2>&1 && { found=$r; break; }
+        done
       else
-        echo "  note: branch $branch isn't on $clone_name; left on the default branch"
+        found=$clone_name
+      fi
+      if [ "$found" = "$clone_name" ]; then
+        run git -C "$dest" checkout -q "$branch"
+      elif [ -n "$found" ]; then
+        run git -C "$dest" fetch -q "$found" "$branch"
+        run git -C "$dest" checkout -q -b "$branch" --track "$found/$branch"
+      else
+        echo "  note: branch $branch isn't on any remote (only on the old Mac); left on the default branch"
       fi
       ;;
   esac

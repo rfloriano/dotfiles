@@ -1,0 +1,186 @@
+{
+  "agentPushNotifEnabled": true,
+  "autoCompactEnabled": true,
+  "effortLevel": "xhigh",
+  "enabledPlugins": {
+    "chrome-devtools-mcp@claude-plugins-official": true,
+    "claude-code-setup@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": true,
+    "github@claude-plugins-official": true,
+    "gopls-lsp@claude-plugins-official": true,
+    "mattpocock-skills@claude-plugins-official": true,
+    "postman@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": false,
+    "swift-lsp@claude-plugins-official": true,
+    "telegram@claude-plugins-official": true
+  },
+  "extraKnownMarketplaces": {
+    "addy-web-quality-skills": {
+      "source": {
+        "repo": "addyosmani/web-quality-skills",
+        "source": "github"
+      }
+    },
+    "borski": {
+      "source": {
+        "repo": "borski/travel-hacking-toolkit",
+        "source": "github"
+      }
+    },
+    "fullstack-dev-skills": {
+      "source": {
+        "repo": "jeffallan/claude-skills",
+        "source": "github"
+      }
+    }
+  },
+  "feedbackDrafts": "off",
+  "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "\"/Users/rfloriano/.config/iterm2/it2\" handle-agent-hook",
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  },
+  "idleCompaction": false,
+  "model": "opus",
+  "modelSettings": {
+    "claude-fable-5": {
+      "autoCompactWindow": 1000000,
+      "effortLevel": "xhigh"
+    },
+    "claude-fable-5-1": {
+      "autoCompactWindow": 1000000,
+      "effortLevel": "xhigh"
+    },
+    "claude-fable-5-2": {
+      "autoCompactWindow": 1000000,
+      "effortLevel": "high"
+    },
+    "claude-haiku-5-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-4-7": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-4-8": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-opus-5": {
+      "autoCompactWindow": 1000000,
+      "effortLevel": "xhigh"
+    },
+    "claude-opus-5-5": {
+      "autoCompactWindow": 1000000,
+      "effortLevel": "xhigh"
+    },
+    "claude-sonnet-5": {
+      "autoCompactWindow": 1000000
+    },
+    "claude-sonnet-5-5": {
+      "autoCompactWindow": 1000000
+    }
+  },
+  "permissions": {
+    "defaultMode": "bypassPermissions"
+  },
+  "remoteControlAtStartup": true,
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark",
+  "tui": "default"
+}

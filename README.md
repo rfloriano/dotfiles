@@ -1,72 +1,91 @@
 # dotfiles
 
+My macOS setup: zsh, git, Homebrew, iTerm2, macOS settings, Claude Code.
+
 ## Install on a new Mac
 
+In Terminal (it asks for your password once and pauses for a few sign-ins):
+
 ```sh
-xcode-select --install            # git + compilers
-mkdir -p ~/workspace
-git clone https://github.com/rfloriano/dotfiles.git ~/workspace/dotfiles
-cd ~/workspace/dotfiles
-make setup
+xcode-select --install
+mkdir -p ~/workspace && git clone https://github.com/rfloriano/dotfiles.git ~/workspace/dotfiles
+~/workspace/dotfiles/bootstrap.sh
 ```
 
-`make setup` runs `bootstrap.sh`, which:
+`bootstrap.sh` installs Homebrew and everything in the `Brewfile` (including
+App Store apps through `mas`), links the dotfiles, runs every `*/install.sh`,
+rebuilds the Dock, lists what's left for you to do, runs `doctor.sh` and offers
+to restart. It's safe to run again.
 
-1. installs Homebrew (if missing),
-2. runs `brew bundle` with the `Brewfile`, then every `*/install.sh`
-   (oh-my-zsh + plugins, fonts, node, python, macOS defaults),
-3. symlinks every `*/*.symlink` file to `~/.<name>` (`dotfiles.sh`).
+Moving from another Mac: follow [`docs/new-machine.md`](docs/new-machine.md),
+which starts with what to do on the old Mac (push unfinished work, browser sync,
+WireGuard, Claude Code history). With Claude Code: clone the repo, start
+`claude` inside it, and ask it to set up this Mac.
 
-Clone to `~/workspace/dotfiles`: the symlinks and the iTerm2 prefs folder point there.
+Clone to `~/workspace/dotfiles`: the symlinks, iTerm2 and the git identity rules
+point there.
 
-With Claude Code: clone the repo, start `claude` inside it, and ask it to set up
-this Mac. It follows [`docs/new-machine.md`](docs/new-machine.md), the full
-checklist (SSH keys, language versions, apps, iTerm2).
+## Is everything set up?
+
+```sh
+~/workspace/dotfiles/doctor.sh
+```
+
+Read-only checks: Homebrew, links, macOS settings, SSH and GitHub accounts, git
+identities, languages. Exits 1 if anything fails.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `Brewfile` | Homebrew formulae, casks and App Store apps, grouped by category |
+| `*/install.sh` | one installer per topic, run by `installall.sh` |
+| `*/*.symlink` | linked to `~/.<name>` by `dotfiles.sh` |
+| `claude/settings.json` | Claude Code settings, linked to `~/.claude/settings.json` |
+| `git/identity-*.gitconfig` | personal and work identities, picked by `gitconfig` rules |
+| `git/list-recent-repos.sh`, `git/clone-repos.sh` | list active repos on the old Mac, clone them on the new one |
+| `osx/install.sh`, `osx/dock.sh` | macOS settings and Dock layout |
+| `iterm2/` | iTerm2 loads its settings from here and saves changes back |
 
 ## Secrets: `~/.zshrc.secrets`
 
-This repo is **public**. Tokens and other secrets go in
-`~/.zshrc.secrets` (never committed), which `zshrc` sources last.
-Recreate it on each machine, e.g.:
+This repo is **public**. Tokens and other secrets go in `~/.zshrc.secrets`
+(mode 600, never committed), which `zshrc` sources last. Claude Code inherits
+these variables too, so `claude/settings.json` stays free of secrets.
 
 ```sh
 umask 077
 cat > ~/.zshrc.secrets <<'EOF'
-export RUBYGEMS_GITHUB_TOKEN="..."   # from 1Password
+export RUBYGEMS_GITHUB_TOKEN="..."
+export MOCHI_API_KEY="..."
 EOF
 ```
 
-## Things to bring over by hand (not in this repo)
-
-- `~/.zshrc.secrets` (see above)
-- SSH keys and `~/.ssh/config`; the git identities use
-  `~/.ssh/id_ed25519_rfloriano.pub` and `~/.ssh/id_rsilva_wavelo.pub`
-- `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc` (contain credentials)
-- `gh auth login`, `op` (1Password CLI) sign-in
-- Rectangle Pro: import `rectangle/RectangleProConfig.json` from the app's settings
-- VS Code: Settings Sync (auto-download + auto-upload), then restart
-
-## iTerm2
-
-1. iTerm2 > Settings > General > Settings.
-2. Check "Load settings from a custom folder or URL" and point it at
-   `~/workspace/dotfiles/iterm2`.
-3. Set "Save changes" to "Automatically", then restart iTerm2.
+Also never in this repo, to bring over by hand: SSH keys and `~/.ssh/config`
+(see `docs/new-machine.md`), `~/.aws`, `~/.aws-personal`, `~/.netrc`,
+`~/.pgpass`, `~/.npmrc`.
 
 ## Git identities
 
-`git/gitconfig.symlink` defines `identity-use` / `identity-unset` aliases
-and two identities (`rfloriano`, `tucows`). In a repo:
+Each repo gets its identity from where it lives and its remotes
+(`git/gitconfig.symlink`):
 
-```sh
-git identity-use rfloriano
-```
+- personal remotes (`git@github-rfloriano:...`, `github.com/rfloriano/...`) →
+  `rflorianobr@gmail.com`
+- work remotes (`tucowsinc`) or anything under `~/workspace/tucows/` →
+  `rsilva@wavelo.com`
+
+Other repos have no identity, so git refuses to commit until you pick one:
+`git identity-use personal` or `git identity-use wavelo`.
+
+Personal repos use the `github-rfloriano` SSH host alias (see
+`docs/new-machine.md`), so a plain `git push` uses the right account.
 
 ## Keeping the Brewfile current
 
 ```sh
 brew bundle dump --file=- --no-vscode | diff Brewfile -   # what changed?
-brew bundle check                                        # anything missing?
+brew bundle check --verbose                              # anything missing?
 ```
 
 ## Thanks

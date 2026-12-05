@@ -1,0 +1,5 @@
+# Personal identity. Loaded by gitconfig.symlink for repos with a personal remote.
+[user]
+	name = Rafael Floriano da Silva
+	email = rflorianobr@gmail.com
+	signingKey = ~/.ssh/id_ed25519_rfloriano.pub

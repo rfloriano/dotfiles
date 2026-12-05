@@ -1,9 +1,8 @@
 [alias]
     purr = pull --rebase
     lo = log --branches=* --graph --decorate --abbrev-commit --oneline
-	identity-set = "! read -p \"user.name: \" userName; read -p \"user.email: \" userEmail; read -p \"user.signingKey: \" userSigningKey; git config --global \"user.identities.$1.name\" \"$userName\"; git config --global \"user.identities.$1.email\" \"$userEmail\"; git config --global \"user.identities.$1.signingKey\" \"$userSigningKey\"; :"
-	identity-unset = "! git config --global --unset \"user.identities.$1.name\"; git config -global --unset \"user.identities.$1.email\"; git config -global --unset \"user.identities.$1.signingKey\"; :"
-	identity-use = "! git config user.name \"$(git config user.identities.$1.name)\"; git config user.email \"$(git config user.identities.$1.email)\"; :"
+	# For a repo no rule below matches: git identity-use personal|wavelo
+	identity-use = "! git config --local include.path ~/workspace/dotfiles/git/identity-$1.gitconfig && git config user.email; :"
 
 [rebase]
 	autosquash = true
@@ -28,17 +27,23 @@
 [user]
 	useConfigOnly = true
 
-# manage profile aliases https://davorpa.github.io/git-utils/git-identity-profiles.html
-# manage multi user profiles https://gist.github.com/oanhnn/80a89405ab9023894df7
-[user "identities.wavelo"]
-	name = Rafael Floriano da Silva
-	email = rsilva@wavelo.com
-	signingKey = ~/.ssh/id_rsilva_wavelo.pub
-
-[user "identities.rfloriano"]
-	name = Rafael Floriano da Silva
-	email = rflorianobr@gmail.com
-	signingKey = ~/.ssh/id_ed25519_rfloriano.pub
+# Identity is picked from the repo's location and remotes. A repo matching no
+# rule has no identity, so git refuses to commit there until one is set
+# (git identity-use personal|wavelo). Later rules win: personal is last.
+[includeIf "gitdir:~/workspace/tucows/"]
+	path = ~/workspace/dotfiles/git/identity-wavelo.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github.com:tucowsinc/**"]
+	path = ~/workspace/dotfiles/git/identity-wavelo.gitconfig
+[includeIf "hasconfig:remote.*.url:ssh://git@github.com/tucowsinc/**"]
+	path = ~/workspace/dotfiles/git/identity-wavelo.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/tucowsinc/**"]
+	path = ~/workspace/dotfiles/git/identity-wavelo.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github-rfloriano:*/**"]
+	path = ~/workspace/dotfiles/git/identity-personal.gitconfig
+[includeIf "hasconfig:remote.*.url:git@github.com:rfloriano/**"]
+	path = ~/workspace/dotfiles/git/identity-personal.gitconfig
+[includeIf "hasconfig:remote.*.url:https://github.com/rfloriano/**"]
+	path = ~/workspace/dotfiles/git/identity-personal.gitconfig
 
 [core]
 	excludesFile = ~/.gitignore_global

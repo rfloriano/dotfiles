@@ -1,0 +1,5 @@
+# Work identity. Loaded by gitconfig.symlink for repos with a work remote.
+[user]
+	name = Rafael Floriano da Silva
+	email = rsilva@wavelo.com
+	signingKey = ~/.ssh/id_rsilva_wavelo.pub

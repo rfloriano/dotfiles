@@ -261,7 +261,6 @@ command -v temporal >/dev/null && eval "$(temporal completion zsh)"
 # RUBYGEMS_GITHUB_TOKEN and other secrets live in ~/.zshrc.secrets (not in git)
 command -v gh >/dev/null && export GITHUB_PERSONAL_ACCESS_TOKEN=$(gh auth token 2>/dev/null)
 
-export GIT_SSH_COMMAND="ssh -i ~/.ssh/tucows_id_rsa.pub" # Use the tucows_id_rsa.pub key for git
 
 
 export LDAP_USERNAME_ITEM="op://Private/LDAP/username"
