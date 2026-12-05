@@ -182,6 +182,7 @@ if [ -s "$B/carried-repos.txt" ]; then
   while IFS= read -r rel; do
     src="$B/$ws_rel/$rel" dst="$WORKSPACE/$rel"
     [ -d "$src/.git" ] || { echo "  $rel: not in the bundle"; continue; }
+    [ "$dst" = "$DOTFILES" ] && { echo "  $rel: this Mac's dotfiles are kept (the old Mac's changes are in the summary)"; continue; }
     if [ -e "$dst" ]; then
       # A fresh clone with nothing of its own is replaced; anything else is kept.
       if [ -d "$dst/.git" ] && [ -z "$(git -C "$dst" status --porcelain 2>/dev/null)" ] &&

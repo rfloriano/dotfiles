@@ -55,8 +55,10 @@ if [ -s "$STAGE/carry.tsv" ]; then
   done < "$STAGE/carry.tsv"
   echo "  (unpushed counts can be high for branches already merged upstream)"
   # All of them; to leave some out: MIGRATION_LEAVE_OUT="go/a-copy ai/old-checkout" migrate-out.sh
+  # The dotfiles repo is never carried: the new Mac clones it and runs from it.
+  dot_rel=${DOTFILES#"$WORKSPACE"/}
   while IFS="$(printf '\t')" read -r rel _; do
-    case " ${MIGRATION_LEAVE_OUT:-} " in
+    case " $dot_rel ${MIGRATION_LEAVE_OUT:-} " in
       *" $rel "*) echo "  leaving out $rel"; echo "$rel" >> "$STAGE/left-out.txt" ;;
       *) echo "$rel" >> "$STAGE/carried-repos.txt" ;;
     esac
@@ -142,7 +144,7 @@ while IFS= read -r rel; do
   r="$WORKSPACE/$rel"
   printf '%s\0' "$ws_rel/$rel/.git" >> "$STAGE/repo-files"   # whole .git: refs, stashes, objects
   git -C "$r" ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do
-    [ -e "$r/$f" ] && printf '%s\0' "$ws_rel/$rel/$f"
+    { [ -e "$r/$f" ] || [ -L "$r/$f" ]; } && printf '%s\0' "$ws_rel/$rel/$f"
   done >> "$STAGE/repo-files"
   echo "  ~/$ws_rel/$rel"
 done < "$STAGE/carried-repos.txt"
@@ -150,12 +152,13 @@ done < "$STAGE/carried-repos.txt"
 TAR_EXCLUDES=(--exclude='.claude*/cache' --exclude='.claude*/telemetry' --exclude='.claude*/shell-snapshots'
               --exclude='.claude*/session-env' --exclude='.claude*/statsig' --exclude='.claude*/sessions')
 # Built in steps (tar can append only to an uncompressed archive), then compressed.
+# pax: no limit on path or symlink length (older macOS tar appends in ustar otherwise).
 # A file that can't be read is reported, and the rest is still packed.
 : > "$STAGE/tar.err"
 touch "$STAGE/left-out.txt"
-tar -cf "$STAGE/bundle.tar" -C "$STAGE" repos.tsv report.txt carried-repos.txt 2>>"$STAGE/tar.err"
-[ ${#paths[@]} -eq 0 ] || tar -rf "$STAGE/bundle.tar" "${TAR_EXCLUDES[@]}" "${paths[@]}" 2>>"$STAGE/tar.err"
-[ ! -s "$STAGE/repo-files" ] || tar -rf "$STAGE/bundle.tar" --null -T "$STAGE/repo-files" 2>>"$STAGE/tar.err"
+tar --format pax -cf "$STAGE/bundle.tar" -C "$STAGE" repos.tsv report.txt carried-repos.txt 2>>"$STAGE/tar.err"
+[ ${#paths[@]} -eq 0 ] || tar --format pax -rf "$STAGE/bundle.tar" "${TAR_EXCLUDES[@]}" "${paths[@]}" 2>>"$STAGE/tar.err"
+[ ! -s "$STAGE/repo-files" ] || tar --format pax -rf "$STAGE/bundle.tar" --null -T "$STAGE/repo-files" 2>>"$STAGE/tar.err"
 if [ -s "$STAGE/tar.err" ]; then
   sed 's/^/  /' "$STAGE/tar.err"
   echo "  Some files couldn't be read (Full Disk Access for this terminal?). The rest is packed."
