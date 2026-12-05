@@ -18,7 +18,7 @@ Goal: the new Mac works like the old one. Two scripts do almost everything: `mig
    ```sh
    git -C ~/workspace/dotfiles pull && ~/workspace/dotfiles/migrate-out.sh
    ```
-   It asks AirDrop (fast, default) or iCloud Drive; lists repos with unpushed commits, changed files or stashes and waits while the user pushes what matters (a fresh clone only gets what's on a remote; a `wip/` branch is fine); reports what the repo doesn't track yet (apps outside Homebrew and the App Store, macOS settings that differ from `osx/install.sh`, the Dock); then packs Claude Code history, credential files (`~/.zshrc.secrets`, `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc`), SSH private keys, browser sessions, the WireGuard zip, the repo list and the report into one bundle, encrypted with a passphrase.
+   It asks AirDrop (fast, default) or iCloud Drive; lists repos with unpushed commits, changed files or stashes and packs them as they are (whole `.git`, plus tracked and untracked files; ignored files like `node_modules` stay behind), so nothing needs pushing first; the user can leave some out, such as duplicate checkouts; reports what the repo doesn't track yet (apps outside Homebrew and the App Store, macOS settings that differ from `osx/install.sh`, the Dock); then packs Claude Code history, credential files (`~/.zshrc.secrets`, `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc`), SSH private keys, browser sessions, the WireGuard zip, the repo list and the report into one bundle, encrypted with a passphrase. It ends with a summary of the unpushed work: what's in the bundle, and what was left out and so exists only on the old Mac.
 5. **Save the passphrase in Proton Pass** (personal; not the work 1Password).
 6. **AirDrop the bundle** to the new Mac: it opens Finder and the AirDrop window. It lands in the new Mac's `~/Downloads`.
 
@@ -40,7 +40,7 @@ When a Brewfile entry fails because Homebrew renamed or removed it, find the rep
 
 ### 2. Restore the bundle
 
-`migrate-in.sh` (from bootstrap, or run it alone) finds the bundle in `~/Downloads` or iCloud Drive, asks for the passphrase and restores only what's missing, never overwriting: credential files, SSH keys (then stores the GitHub keys' passphrases in the keychain), Claude Code history (merged with anything already here; quit Claude Code first), browser sessions (quit the browsers first; if tabs don't reopen, set "Continue where you left off"), the WireGuard zip into `~/Downloads`. It prints the report and offers to clone the repos.
+`migrate-in.sh` (from bootstrap, or run it alone) finds the bundle in `~/Downloads` or iCloud Drive, asks for the passphrase and restores only what's missing, never overwriting: credential files, SSH keys (then stores the GitHub keys' passphrases in the keychain), Claude Code history (merged with anything already here; quit Claude Code first), browser sessions (quit the browsers first; if tabs don't reopen, set "Continue where you left off"), the WireGuard zip into `~/Downloads`, the carried repos at their old paths (replacing a fresh clone that has nothing of its own; keeping anything else). It prints the report, offers to clone the other repos, and ends with a summary of the work that isn't on any remote yet, saved as `~/Downloads/migration-unpushed.txt`: go through it with the user. `sh git/unpushed-summary.sh <repo>...` shows the same for any repo.
 
 ### 3. SSH
 
@@ -79,7 +79,7 @@ sh ~/workspace/dotfiles/git/clone-repos.sh ~/Downloads/repos.tsv          # the 
 sh ~/workspace/dotfiles/git/clone-repos.sh ~/Downloads/repos.tsv --run    # clone
 ```
 
-Before cloning, ask the user about duplicate checkouts of the same repo (keep the most recent; delete the other lines from `repos.tsv`). Identities come from `gitconfig` rules: personal remotes get `rflorianobr@gmail.com`, work ones (tucowsinc, or anything under `~/workspace/tucows/`) `rsilva@wavelo.com`. A branch the script reports as "only on the old Mac" needs pushing there first.
+Before cloning, ask the user about duplicate checkouts of the same repo (keep the most recent; delete the other lines from `repos.tsv`). Identities come from `gitconfig` rules: personal remotes get `rflorianobr@gmail.com`, work ones (tucowsinc, or anything under `~/workspace/tucows/`) `rsilva@wavelo.com`. Repos with unpushed work don't need this: the bundle carries them.
 
 Work tools: `zshrc` sources `~/workspace/tucows/monos-architecture/toolbelt/tucows/envs.sh` when that file exists (Vault/Nomad helpers), so cloning that repo brings them.
 

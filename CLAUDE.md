@@ -15,7 +15,7 @@ Personal macOS setup: zsh, git, Homebrew, iTerm2, macOS settings, Claude Code. *
 - `go/tools.txt` lists the Go tools installed with `go install`. Python and Node install the latest release.
 - Git identities come from `includeIf` rules in `git/gitconfig.symlink` (personal remotes → gmail, work remotes or `~/workspace/tucows/` → wavelo) loading `git/identity-*.gitconfig`.
 - `ssh/` holds `~/.ssh/config` and the public keys, linked by `ssh/install.sh`. Private keys never go in the repo.
-- `migrate-out.sh` (old Mac) and `migrate-in.sh` (new Mac) move the private files in an encrypted bundle (AirDrop or iCloud Drive). When a new kind of private file matters on a Mac, add it to both. Test them with `MIGRATION_DIR`, `MIGRATION_PASSPHRASE` and a scratch `HOME`, never against the real home.
+- `migrate-out.sh` (old Mac) and `migrate-in.sh` (new Mac) move the private files and the repos with unpushed work in an encrypted bundle (AirDrop or iCloud Drive); both end with `git/unpushed-summary.sh` for those repos. When a new kind of private file matters on a Mac, add it to both. Test them with `MIGRATION_DIR`, `MIGRATION_PASSPHRASE` and a scratch `HOME`, never against the real home.
 - `homebrew/check-brewfile.sh` checks every Brewfile entry still exists; `.github/workflows/brewfile.yml` runs it weekly and opens an issue.
 - `zsh/zshrc.bkp.symlink` is an old zshrc kept for reference; nothing sources it.
 

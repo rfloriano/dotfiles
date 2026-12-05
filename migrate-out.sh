@@ -4,7 +4,8 @@
 #
 #   ~/workspace/dotfiles/migrate-out.sh
 #
-# 1. Lists repos with work that isn't pushed, and waits while you push it.
+# 1. Lists repos with work that isn't on a remote (unpushed commits, changed
+#    files, stashes) and packs them as they are, so nothing needs pushing.
 # 2. Reports what this repo doesn't track yet (apps, macOS settings, Dock).
 # 3. Packs the private files the repo can't hold (Claude Code history,
 #    credentials, SSH private keys, browser sessions, WireGuard export),
@@ -38,14 +39,36 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-step "Repos with work that isn't pushed"
-sh "$DOTFILES/git/list-recent-repos.sh" > "$STAGE/repos.tsv"
-awk -F'\t' 'NR>1 && ($6>0 || $7>0 || $8>0) {printf "  %-50s %4s unpushed %4s changed %3s stashed\n", $2, $6, $7, $8}' "$STAGE/repos.tsv"
-echo "  A fresh clone only gets what's on a remote. Push what you need (a wip/ branch is fine)."
-echo "  Unpushed counts can be high for branches already merged upstream."
-if [ -t 0 ] && [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
-  printf '  Press Enter to continue when done. '; read -r _
-  sh "$DOTFILES/git/list-recent-repos.sh" > "$STAGE/repos.tsv"   # again, after pushing
+step "Repos with work that isn't on a remote"
+WORKSPACE=${WORKSPACE:-$HOME/workspace}
+sh "$DOTFILES/git/list-recent-repos.sh" 183 "$WORKSPACE" > "$STAGE/repos.tsv"
+awk -F'\t' 'NR>1 && ($6>0 || $7>0 || $8>0) {print $2 "\t" $6 "\t" $7 "\t" $8}' "$STAGE/repos.tsv" > "$STAGE/carry.tsv"
+: > "$STAGE/carried-repos.txt"
+if [ -s "$STAGE/carry.tsv" ]; then
+  echo "  These go into the bundle as they are: all branches, stashes and changed files"
+  echo "  (files git ignores, like node_modules or build output, stay behind):"
+  n=0
+  while IFS="$(printf '\t')" read -r rel unpushed dirty stashes; do
+    n=$((n + 1))
+    size=$(du -sh "$WORKSPACE/$rel/.git" 2>/dev/null | cut -f1)
+    printf '  %2d. %-46s %4s unpushed %4s changed %3s stashed  .git %s\n' "$n" "$rel" "$unpushed" "$dirty" "$stashes" "$size"
+  done < "$STAGE/carry.tsv"
+  echo "  (unpushed counts can be high for branches already merged upstream)"
+  skip=
+  if [ -t 0 ] && [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
+    printf '  Numbers to leave out (e.g. duplicate checkouts), or Enter for all: '
+    read -r skip
+  fi
+  n=0
+  while IFS="$(printf '\t')" read -r rel _; do
+    n=$((n + 1))
+    case " $skip " in
+      *" $n "*) echo "  leaving out $rel"; echo "$rel" >> "$STAGE/left-out.txt" ;;
+      *) echo "$rel" >> "$STAGE/carried-repos.txt" ;;
+    esac
+  done < "$STAGE/carry.tsv"
+else
+  echo "  none: every recent repo is pushed"
 fi
 
 # ---------------------------------------------------------------------------
@@ -117,13 +140,33 @@ for s in "Library/Application Support/BraveSoftware/Brave-Browser"/*/Sessions \
   add "$s"
 done
 for z in Desktop/*WireGuard*.zip Downloads/*WireGuard*.zip Desktop/*wireguard*.zip; do add "$z"; done
-[ ${#paths[@]} -gt 0 ] || paths=(.zshrc)   # tar needs one path; repos.tsv and report.txt follow
 
-tar -czf "$STAGE/bundle.tgz" \
-  --exclude='.claude*/cache' --exclude='.claude*/telemetry' --exclude='.claude*/shell-snapshots' \
-  --exclude='.claude*/session-env' --exclude='.claude*/statsig' --exclude='.claude*/sessions' \
-  "${paths[@]}" -C "$STAGE" repos.tsv report.txt 2>"$STAGE/tar.err" ||
-  { cat "$STAGE/tar.err"; echo "  Some files couldn't be read (Full Disk Access?)"; }
+# Carried repos: .git plus every tracked and untracked file git doesn't ignore.
+: > "$STAGE/repo-files"
+ws_rel=${WORKSPACE#"$HOME"/}
+while IFS= read -r rel; do
+  r="$WORKSPACE/$rel"
+  printf '%s\0' "$ws_rel/$rel/.git" >> "$STAGE/repo-files"   # whole .git: refs, stashes, objects
+  git -C "$r" ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do
+    [ -e "$r/$f" ] && printf '%s\0' "$ws_rel/$rel/$f"
+  done >> "$STAGE/repo-files"
+  echo "  ~/$ws_rel/$rel"
+done < "$STAGE/carried-repos.txt"
+
+TAR_EXCLUDES=(--exclude='.claude*/cache' --exclude='.claude*/telemetry' --exclude='.claude*/shell-snapshots'
+              --exclude='.claude*/session-env' --exclude='.claude*/statsig' --exclude='.claude*/sessions')
+# Built in steps (tar can append only to an uncompressed archive), then compressed.
+# A file that can't be read is reported, and the rest is still packed.
+: > "$STAGE/tar.err"
+touch "$STAGE/left-out.txt"
+tar -cf "$STAGE/bundle.tar" -C "$STAGE" repos.tsv report.txt carried-repos.txt 2>>"$STAGE/tar.err"
+[ ${#paths[@]} -eq 0 ] || tar -rf "$STAGE/bundle.tar" "${TAR_EXCLUDES[@]}" "${paths[@]}" 2>>"$STAGE/tar.err"
+[ ! -s "$STAGE/repo-files" ] || tar -rf "$STAGE/bundle.tar" --null -T "$STAGE/repo-files" 2>>"$STAGE/tar.err"
+if [ -s "$STAGE/tar.err" ]; then
+  sed 's/^/  /' "$STAGE/tar.err"
+  echo "  Some files couldn't be read (Full Disk Access for this terminal?). The rest is packed."
+fi
+gzip -c "$STAGE/bundle.tar" > "$STAGE/bundle.tgz" && rm "$STAGE/bundle.tar" || exit 1
 echo "  $(du -h "$STAGE/bundle.tgz" | cut -f1) before encryption"
 
 # ---------------------------------------------------------------------------
@@ -154,3 +197,17 @@ case $VIA in
 esac
 echo "  On the new Mac, bootstrap.sh runs migrate-in.sh, which restores it."
 echo "  Delete the bundle on both Macs once it's restored."
+
+# ---------------------------------------------------------------------------
+if [ -s "$STAGE/carried-repos.txt" ] || [ -s "$STAGE/left-out.txt" ]; then
+  step "Summary: work that isn't on any remote"
+  if [ -s "$STAGE/carried-repos.txt" ]; then
+    echo "In the bundle (restored as is on the new Mac):"
+    while IFS= read -r rel; do sh "$DOTFILES/git/unpushed-summary.sh" "$WORKSPACE/$rel"; done < "$STAGE/carried-repos.txt"
+  fi
+  if [ -s "$STAGE/left-out.txt" ]; then
+    echo
+    echo "LEFT OUT, so only on this Mac: push it or keep this Mac until you have:"
+    while IFS= read -r rel; do sh "$DOTFILES/git/unpushed-summary.sh" "$WORKSPACE/$rel"; done < "$STAGE/left-out.txt"
+  fi
+fi

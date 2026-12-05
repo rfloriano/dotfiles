@@ -142,6 +142,42 @@ if [ -f "$B/report.txt" ]; then
   echo "  (saved as ~/Downloads/migration-report.txt: add what you want to the repo)"
 fi
 
+# Drop a repo's own outdated email when the gitconfig rules give it one.
+use_rule_identity() {
+  local_email=$(git -C "$1" config --local user.email) || return 0
+  git -C "$1" config --local --unset user.email; name=$(git -C "$1" config --local user.name)
+  git -C "$1" config --local --unset user.name 2>/dev/null
+  if [ -z "$(git -C "$1" config user.email)" ]; then   # no rule matches: keep the repo's own
+    git -C "$1" config --local user.email "$local_email"
+    [ -n "$name" ] && git -C "$1" config --local user.name "$name"
+  fi
+}
+
+if [ -s "$B/carried-repos.txt" ]; then
+  step "Repos carried as they were (unpushed work)"
+  WORKSPACE=${WORKSPACE:-$HOME/workspace}
+  ws_rel=${WORKSPACE#"$HOME"/}
+  while IFS= read -r rel; do
+    src="$B/$ws_rel/$rel" dst="$WORKSPACE/$rel"
+    [ -d "$src/.git" ] || { echo "  $rel: not in the bundle"; continue; }
+    if [ -e "$dst" ]; then
+      # A fresh clone with nothing of its own is replaced; anything else is kept.
+      if [ -d "$dst/.git" ] && [ -z "$(git -C "$dst" status --porcelain 2>/dev/null)" ] &&
+         [ -z "$(git -C "$dst" log --oneline --branches --not --remotes 2>/dev/null | head -1)" ] &&
+         [ -z "$(git -C "$dst" stash list 2>/dev/null)" ]; then
+        aside="$WORKSPACE/.replaced-by-migration/$rel"
+        mkdir -p "$(dirname "$aside")" && mv "$dst" "$aside"
+        echo "  $rel: replaced a fresh clone (kept in ${aside#"$HOME"/})"
+      else
+        echo "  $rel: kept this Mac's copy (it has its own changes); the old one is in the bundle"
+        continue
+      fi
+    fi
+    mkdir -p "$(dirname "$dst")" && mv "$src" "$dst" && use_rule_identity "$dst"
+    echo "  $rel: $(git -C "$dst" rev-parse --abbrev-ref HEAD), $(git -C "$dst" status --porcelain | wc -l | tr -d ' ') changed, $(git -C "$dst" stash list | wc -l | tr -d ' ') stashed"
+  done < "$B/carried-repos.txt"
+fi
+
 if [ -f "$B/repos.tsv" ]; then
   step "Repos"
   cp "$B/repos.tsv" "$HOME/Downloads/repos.tsv"
@@ -151,6 +187,15 @@ if [ -f "$B/repos.tsv" ]; then
     read -r answer
     case $answer in [yY]*) sh "$DOTFILES/git/clone-repos.sh" "$HOME/Downloads/repos.tsv" --run ;; esac
   fi
+fi
+
+if [ -s "$B/carried-repos.txt" ]; then
+  step "Summary: work that isn't on any remote yet (saved as ~/Downloads/migration-unpushed.txt)"
+  WORKSPACE=${WORKSPACE:-$HOME/workspace}
+  while IFS= read -r rel; do
+    [ -d "$WORKSPACE/$rel/.git" ] && sh "$DOTFILES/git/unpushed-summary.sh" "$WORKSPACE/$rel"
+  done < "$B/carried-repos.txt" | tee "$HOME/Downloads/migration-unpushed.txt"
+  echo "Push, commit or drop these as you get to them."
 fi
 
 echo

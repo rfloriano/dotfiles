@@ -90,7 +90,10 @@ while IFS="$(printf '\t')" read -r date path branch identity ssh unpushed dirty 
       ;;
   esac
 
-  if [ "$identity" != "-" ]; then
+  # The gitconfig rules usually give the identity; the old Mac's is used only
+  # when no rule matches (and it isn't the outdated work domain).
+  if [ "$identity" != "-" ] && [ "$MODE" = "--run" ] && [ -z "$(git -C "$dest" config user.email)" ]; then
+    case $identity in *@tucowsinc.com) identity=${identity%@*}@wavelo.com ;; esac
     run git -C "$dest" config user.name "$NAME"
     run git -C "$dest" config user.email "$identity"
   fi
