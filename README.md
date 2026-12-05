@@ -43,7 +43,7 @@ EOF
   `~/.ssh/id_ed25519_rfloriano.pub` and `~/.ssh/id_rsilva_wavelo.pub`
 - `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc` (contain credentials)
 - `gh auth login`, `op` (1Password CLI) sign-in
-- Rectangle / Rectangle Pro: import `rectangle/*.json` from the app's settings
+- Rectangle Pro: import `rectangle/RectangleProConfig.json` from the app's settings
 - VS Code: Settings Sync (auto-download + auto-upload), then restart
 
 ## iTerm2

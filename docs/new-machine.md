@@ -149,7 +149,7 @@ Run these inside `zsh -i -c '...'`: `zshrc` lazy-loads pyenv and nvm. Install th
 
 - **Claude Code**: two profiles. `claude` uses `~/.claude` (personal); the `claude-work` alias uses `~/.claude-work`. Sign in to each.
 - **1Password** app and `op` CLI (`op signin`); `zshrc`'s VPN helper reads from it.
-- **Rectangle Pro**: import `rectangle/RectangleProConfig.json` in its settings (`RectangleConfig.json` is for the free Rectangle).
+- **Rectangle Pro**: import `rectangle/RectangleProConfig.json` in its settings.
 - **VS Code**: turn on Settings Sync.
 - **Apps the old Mac had outside Homebrew.** Go through the list with the user. For each app they want, install it with `brew install --cask` when `brew search --cask` finds it, and add it under `# --- Apps ---` in the `Brewfile` so it's tracked next time.
   - App Store: CloudMounter, GarageBand, GIPHY CAPTURE, iMovie, Keynote, MonitorControlLite, NFC Tools for Desktop, Numbers, Pages, Record It Pro, Scan Thing, Scratch 3, Surfshark, The Unarchiver, WireGuard, Xcode
