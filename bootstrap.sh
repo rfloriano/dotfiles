@@ -52,7 +52,9 @@ elif [ -x /usr/local/bin/brew ]; then
 fi
 
 step "Trust the Brewfile's third-party taps"
-grep "^tap '" Brewfile | cut -d"'" -f2 | while IFS= read -r tap; do
+{ grep "^tap '" Brewfile | cut -d"'" -f2
+  grep -E "^(brew|cask) '[^'/]+/[^'/]+/" Brewfile | cut -d"'" -f2 | cut -d/ -f1-2
+} | sort -u | while IFS= read -r tap; do
   brew tap "$tap" >/dev/null && brew trust "$tap" >/dev/null 2>&1
   echo "  $tap"
 done

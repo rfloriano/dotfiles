@@ -15,7 +15,10 @@ why() { head -1 "$err" | sed 's/^Error: //'; }
 report() { echo "$1"; problems=$((problems + 1)); }
 
 # Third-party taps must be tapped (and trusted) before their formulae resolve.
-grep "^tap '" "$BREWFILE" | cut -d"'" -f2 | while IFS= read -r tap; do
+# Taps come from tap lines and from qualified names like cask 'user/tap/name'.
+{ grep "^tap '" "$BREWFILE" | cut -d"'" -f2
+  grep -E "^(brew|cask) '[^'/]+/[^'/]+/" "$BREWFILE" | cut -d"'" -f2 | cut -d/ -f1-2
+} | sort -u | while IFS= read -r tap; do
   brew tap "$tap" >/dev/null 2>&1 || echo "tap $tap: can't be tapped"
   brew trust "$tap" >/dev/null 2>&1 || echo "tap $tap: can't be trusted ($(brew trust "$tap" 2>&1 | head -1))"
 done
