@@ -67,3 +67,24 @@ defaults write NSGlobalDomain com.apple.swipescrolldirection -bool false
 # Short keyboard repeat
 defaults write -g InitialKeyRepeat -int 10 # normal minimum is 15 (225 ms)
 defaults write -g KeyRepeat -int 1 # normal minimum is 2 (30 ms)
+
+# Dock: auto-hide, on the left, magnify on hover
+defaults write com.apple.dock autohide -bool true
+defaults write com.apple.dock orientation -string left
+defaults write com.apple.dock magnification -bool true
+defaults write com.apple.dock largesize -int 58
+
+# Hot corner: bottom right opens Quick Note
+defaults write com.apple.dock wvous-br-corner -int 14
+defaults write com.apple.dock wvous-br-modifier -int 0
+
+# Trackpad: tap to click
+defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
+defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
+defaults write -g com.apple.mouse.tapBehavior -int 1
+defaults -currentHost write -g com.apple.mouse.tapBehavior -int 1
+
+# Dark mode
+defaults write -g AppleInterfaceStyle -string Dark
+
+killall Dock
