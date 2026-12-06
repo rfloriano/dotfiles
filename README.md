@@ -17,10 +17,12 @@ App Store apps through `mas`), links the dotfiles, runs every `*/install.sh`,
 rebuilds the Dock, lists what's left for you to do, runs `doctor.sh` and offers
 to restart. It's safe to run again.
 
-Moving from another Mac: first run `migrate-out.sh` on the old one. It reports
-what this repo doesn't track yet, and packs the private files (Claude Code
-history, credentials, SSH keys, browser sessions, WireGuard) and every repo with
-unpushed work, as it is, into one encrypted bundle to AirDrop over. `bootstrap.sh` restores it with
+Moving from another Mac: follow "The run, in order" in
+[`docs/new-machine.md`](docs/new-machine.md). In short: bootstrap the new Mac,
+connect the two with a Thunderbolt cable, then on the old Mac `migrate-out.sh`
+(private files, plus a report of what this repo doesn't track, including
+everything in `~/workspace` outside a git repo) and rsync for the repos and the
+rest; on the new Mac `migrate-in.sh`. `bootstrap.sh` restores it with
 `migrate-in.sh`. The full order is in [`docs/new-machine.md`](docs/new-machine.md).
 With Claude Code: clone the repo, start `claude` inside it, and ask it to set up
 this Mac.
@@ -49,8 +51,8 @@ identities, languages. Exits 1 if anything fails.
 | `git/list-recent-repos.sh`, `git/clone-repos.sh` | list active repos on the old Mac, clone them on the new one |
 | `git/unpushed-summary.sh` | what in a repo isn't on any remote: branches, changed files, stashes |
 | `migrate-out.sh`, `migrate-in.sh` | encrypted bundle of private files, from the old Mac to the new one |
-| `migrate-repos-out.sh` | every repo under `~/workspace`, in encrypted 10 GB parts, e.g. overnight |
-| `osx/shortcuts/` | the "dotfiles AirDrop" shortcut the migration scripts send bundles with |
+| `migrate-repos-out.sh` | every repo under `~/workspace`, copied with rsync (or packed in encrypted parts) |
+| `migrate-dates.py` | keeps Finder's "Date Added" and creation dates across a copy (e.g. Downloads) |
 | `ssh/` | `~/.ssh/config` and the public keys (private keys never) |
 | `homebrew/check-brewfile.sh` | is every Brewfile entry still available? Runs weekly as a GitHub Action |
 | `osx/install.sh`, `osx/dock.sh` | macOS settings and Dock layout |

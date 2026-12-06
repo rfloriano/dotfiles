@@ -222,7 +222,7 @@ echo "  If tabs don't reopen: Settings › On startup › Continue where you lef
 
 # ---------------------------------------------------------------------------
 step "WireGuard"
-for z in "$B"/Desktop/*.zip "$B"/Downloads/*.zip; do
+for z in "$B"/Migration/*.zip "$B"/Desktop/*.zip "$B"/Downloads/*.zip; do
   [ -e "$z" ] || continue
   cp "$z" "$HOME/Downloads/" && echo "  ~/Downloads/${z##*/}: in WireGuard, Import Tunnel(s) from File, then delete the zip"
 done

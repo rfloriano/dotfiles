@@ -111,6 +111,11 @@ defaults write -g com.apple.mouse.scaling -float 1.5
 defaults write -g com.apple.scrollwheel.scaling -float 0.5
 defaults write -g com.apple.mouse.doubleClickThreshold -float 0.5
 
+# Screenshots go to ~/Desktop/Screenshots (the Desktop syncs through iCloud)
+mkdir -p "$HOME/Desktop/Screenshots"
+defaults write com.apple.screencapture location -string "$HOME/Desktop/Screenshots"
+killall SystemUIServer 2>/dev/null
+
 # Dark mode
 defaults write -g AppleInterfaceStyle -string Dark
 

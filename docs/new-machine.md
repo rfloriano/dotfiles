@@ -1,7 +1,6 @@
 # Moving to a new Mac
 
-Goal: the new Mac works like the old one. Two scripts do almost everything: `migrate-out.sh` on the old Mac, `bootstrap.sh` on the new one. This guide covers the order, the steps only the user can do, and how to check the result.
-
+Goal: the new Mac works like the old one. `bootstrap.sh` sets up the new Mac; the `migrate-*` scripts carry what isn't in this repo, copied straight between the Macs with rsync over a Thunderbolt cable. **The order is in "The run" below**; the sections after it hold the details.
 ## Ground rules
 
 - **The user runs `migrate-out.sh`, `bootstrap.sh`, `migrate-in.sh` and anything with `sudo` in Terminal or iTerm2.** Claude Code's `!` prefix and Bash tool have no terminal, so `sudo`, password and passphrase prompts, `mas install` and Homebrew's installer fail there ("a terminal is required to read the password"). Give the user the command, then run the check yourself.
@@ -9,21 +8,53 @@ Goal: the new Mac works like the old one. Two scripts do almost everything: `mig
 - The repo lives at `~/workspace/dotfiles`; the symlinks, iTerm2 and `git/identity-*.gitconfig` point there.
 - `doctor.sh` checks everything this guide sets up. Run it whenever you need to know where things stand.
 
-## A. On the old Mac, before switching
+## The run, in order
 
-1. **Browser sync on** (Brave Sync, Chrome Sync). Copying a Chromium profile to another Mac loses its extensions: the extension list is signed with a key tied to the machine. Sync brings extensions, bookmarks, history and passwords; the bundle below brings the open windows.
-2. **WireGuard:** Manage Tunnels › ⋯ › Export Tunnels to Zip, onto the Desktop. The bundle picks it up. (The Desktop syncs to iCloud: delete the zip from it once the bundle is made.)
-3. **Quit Claude Code, Brave and Chrome.** Give Terminal Full Disk Access (System Settings › Privacy & Security), for the browser sessions.
-4. **Run it**, in Terminal:
-   ```sh
-   git -C ~/workspace/dotfiles pull && ~/workspace/dotfiles/migrate-out.sh
-   ```
-   It asks AirDrop (fast, default) or iCloud Drive; lists repos with unpushed commits, changed files or stashes and packs them as they are (whole `.git`, plus tracked and untracked files; ignored files like `node_modules` stay behind), so nothing needs pushing first. It takes all of them without asking; to leave some out, such as duplicate checkouts, run it as `MIGRATION_LEAVE_OUT="go/a-copy ai/old" migrate-out.sh` (paths relative to `~/workspace`); reports what the repo doesn't track yet (apps outside Homebrew and the App Store, macOS settings that differ from `osx/install.sh`, the Dock); then packs Claude Code history, credential files (`~/.zshrc.secrets`, `~/.aws`, `~/.aws-personal`, `~/.netrc`, `~/.pgpass`, `~/.npmrc`), SSH private keys, browser sessions, the WireGuard zip, the repo list and the report into one bundle, encrypted with a passphrase. It ends with a summary of the unpushed work: what's in the bundle, and what was left out and so exists only on the old Mac.
-5. **Save the passphrase in Proton Pass** (personal; not the work 1Password).
-6. **Every other repo** (older than 6 months, or pushed): `migrate-repos-out.sh` packs all repos under `~/workspace`, however old, as they are, into encrypted parts of up to 10 GB; it asks nothing once started, so it can run overnight (passphrase from `MIGRATION_PASSPHRASE_FILE`; see its header). Give it `MIGRATION_SKIP_LIST`, a file of repo paths the new Mac already has, to save hours. At the end it opens the AirDrop picker once for all parts (`MIGRATION_VIA=icloud` needs no click, but uploads more slowly). On the new Mac, `migrate-in.sh` restores every part, adding only repos that aren't there yet. Fastest and click-free: `MIGRATION_VIA=rsync` copies each repo straight into the new Mac's `~/workspace` over SSH, resumable and never touching a repo already there. It needs Remote Login on the new Mac (System Settings › General › Sharing), a key from the old Mac in the new Mac's `~/.ssh/authorized_keys` (a dedicated one, removed afterwards), Homebrew rsync on both, and both Macs kept awake (`caffeinate`). Then on the new Mac: `migrate-in.sh --after-rsync`, and Remote Login off. Use the new Mac's **wired** address as the destination (`ipconfig getifaddr en7` or whichever port has the cable; `route -n get <old Mac IP>` shows which interface answers): its Wi-Fi address makes the data cross Wi-Fi at both ends. Measured on 2026-12-06: about 10–25 MB/s Wi-Fi to Wi-Fi, 46 MB/s old Mac Wi-Fi to new Mac cable through the same mesh node; a cable on both Macs gives about 110 MB/s (gigabit). Fastest by far, measured the same day: **a Thunderbolt 4 cable directly between the Macs, ~607 MB/s** (link 40 Gb/s, rsync over SSH with `-c aes128-gcm@openssh.com`). Plug the cable in (both Macs on power), and macOS gives each Mac a Thunderbolt Bridge address (`ipconfig getifaddr bridge0`, `169.254.x.x`): use the new Mac's as the destination, verify its host key, and allow `169.254.*` in the temporary key's `from=`. A plain USB-C charging cable doesn't work; it must be Thunderbolt or USB4.
-7. **AirDrop the bundle** to the new Mac: the "dotfiles AirDrop" shortcut (`osx/shortcuts/install.sh` adds it) opens the AirDrop picker; pick the new Mac. Same Apple ID: the new Mac accepts by itself, into `~/Downloads`.
+Measured on 2026-12-06 for the same data: Wi-Fi to Wi-Fi 10–25 MB/s; old Mac Wi-Fi to new Mac's cable 46 MB/s; **Thunderbolt 4 cable between the Macs ~607 MB/s**. Use the cable (Thunderbolt or USB4; a plain USB-C charging cable doesn't link two Macs). With it, the whole copy below takes minutes, not a night.
 
-The bundle is private: never commit it; delete it on both Macs once restored.
+**1. New Mac: bootstrap.** Section B.1. Then System Settings › General › Sharing › **Remote Login** on (allow your user only; leave "full disk access for remote users" off).
+
+**2. Old Mac: prepare.**
+- Browser sync on (Brave Sync, Chrome Sync): a copied Chromium profile loses its extensions. Export Chrome's passwords (Password Manager › Settings › Export) if a profile isn't synced.
+- WireGuard: Manage Tunnels › ⋯ › Export Tunnels to Zip, into `~/Migration` (not the Desktop: it may sync to iCloud).
+- Quit Claude Code, Brave and Chrome; give Terminal Full Disk Access.
+- `git -C ~/workspace/dotfiles pull && brew install rsync`
+
+**3. Connect the Macs** with the Thunderbolt cable, both on power. Each gets a Thunderbolt Bridge address: `ipconfig getifaddr bridge0` (`169.254.x.x`). On the old Mac, create a temporary key (`ssh-keygen -t ed25519 -N "" -C migration-rsync -f ~/.ssh/migration_rsync`); on the new Mac, add its public half to `~/.ssh/authorized_keys` as `from="<old Mac LAN IP>,169.254.*",restrict ssh-ed25519 …`. On the old Mac, add the new Mac's host key to `known_hosts` after comparing its fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the new Mac. Below, `NEW=rfloriano@<new Mac bridge0 IP>` and `SSH="ssh -i ~/.ssh/migration_rsync -o IdentitiesOnly=yes -o BatchMode=yes -c aes128-gcm@openssh.com"`. Keep both Macs awake (`caffeinate -i -s`). The key and Remote Login stay until the user says to clean up.
+
+**4. Old Mac: `migrate-out.sh`.** Packs the private files (credentials, `~/.zshrc.secrets`, SSH keys, Claude Code history, browser sessions, the WireGuard zip) into an encrypted bundle in `~/Migration`, and writes the **report**: apps outside Homebrew, macOS settings that differ from `osx/install.sh`, the Dock, and **everything in `~/workspace` that isn't in a git repo**. Read the report; it's where a migration finds what nobody remembers. Send the bundle over the cable: `rsync -e "$SSH" --rsync-path=/opt/homebrew/bin/rsync ~/Migration/migration-*.enc $NEW:Downloads/`. Save the passphrase in Proton Pass.
+
+**5. Old Mac: every repo.** `MIGRATION_VIA=rsync MIGRATION_RSYNC_DEST=$NEW:workspace MIGRATION_RSYNC_KEY=~/.ssh/migration_rsync ./migrate-repos-out.sh` (section A.2). Each repo as it is, with every branch, stash and uncommitted file; never touches a repo already on the new Mac.
+
+**6. Old Mac: the rest of `~/workspace`** (non-repo folders, plus files git ignores such as `.env`):
+```sh
+/opt/homebrew/bin/rsync -a --ignore-existing --stats --exclude=/dotfiles/ --exclude=.git \
+  --exclude=/go/pkg/ --exclude=/go/bin/ --exclude=".migration-*" --exclude=.DS_Store \
+  --rsync-path=/opt/homebrew/bin/rsync -e "$SSH" ~/workspace/ $NEW:workspace/
+```
+Then the same command with `-n --itemize-changes` and without `--ignore-existing` is a full comparison: no `>f+++` (missing) lines means nothing is missing.
+
+**7. Old Mac: home folders outside iCloud** that the user wants (Downloads without installers, Movies, Music, a Parallels VM, tool configs like `~/.codex`, shell histories; ask, and look at `du -sh ~/*` and the dot-folders). Record Downloads' dates first, so Finder's sort by Date Added survives: `/usr/bin/python3 -I migrate-dates.py record ~/Downloads ~/Migration/downloads-dates.tsv`. Copy into a staging folder, so nothing lands on the new Mac's live files: `cd ~ && rsync -aR --ignore-existing --files-from=<list> -e "$SSH" --rsync-path=/opt/homebrew/bin/rsync ~/ $NEW:from-old-mac/`, plus the dates file.
+
+**8. New Mac: restore.**
+- `~/workspace/dotfiles/migrate-in.sh` (the bundle in `~/Downloads`; section B.2), in Terminal.
+- `migrate-in.sh --after-rsync`: identity rules and the summary of unpushed work for the copied repos.
+- Move `~/from-old-mac/*` into place without overwriting (merge `.zsh_history`; folders that clash: merge their contents), then `python3 -I migrate-dates.py apply ~/Downloads <dates.tsv>`.
+- Make credential files private (`chmod -R go-rwx`).
+
+**9. New Mac: check and finish.** `doctor.sh`; sections B.3–B.8; restart. When the user says so: Remote Login off, the temporary key out of `authorized_keys` on the new Mac and deleted on the old one, the bundle deleted on both.
+
+The bundle and staging copies are private: never commit them.
+
+## A. Details for the old Mac
+
+### A.1 migrate-out.sh
+
+It lists repos with unpushed commits, changed files or stashes and packs them as they are (whole `.git`, plus tracked and untracked files; ignored files like `node_modules` stay behind), so nothing needs pushing first. With step 5 copying every repo, that's a backup. `MIGRATION_LEAVE_OUT="go/a-copy ai/old" migrate-out.sh` leaves repos out (paths relative to `~/workspace`). It ends with a summary of the unpushed work. Without a terminal (e.g. run by Claude Code), give the passphrase in a file: `MIGRATION_PASSPHRASE_FILE`. Without a cable it can hand the bundle over by AirDrop (Finder's AirDrop window opens) or iCloud Drive.
+
+### A.2 migrate-repos-out.sh
+
+Copies every repo under `~/workspace`, however old. `MIGRATION_VIA=rsync` copies each repo straight into the new Mac's `~/workspace` over SSH, resumable (a marker file in each repo until it's complete) and never merging into a repo already there. `MIGRATION_SKIP_LIST` is a file of repo paths to leave out. Without a cable or SSH, it packs encrypted parts of up to 10 GB for AirDrop or iCloud instead (`MIGRATION_VIA=airdrop|icloud`), which `migrate-in.sh` restores. Over the network, use the new Mac's **wired or Thunderbolt** address, never its Wi-Fi address: that makes the data cross Wi-Fi at both ends (`route -n get <old Mac IP>` on the new Mac shows which interface answers).
 
 ## B. On the new Mac
 

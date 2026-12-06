@@ -19,9 +19,8 @@
 #                                  Login on the new Mac, and Homebrew rsync on both.
 #                                  MIGRATION_RSYNC_KEY: SSH key to log in with.
 #   MIGRATION_VIA=airdrop|icloud   airdrop (default): parts go to ~/Migration (not
-#                                  ~/Desktop, which iCloud may sync) and the
-#                                  "dotfiles AirDrop" shortcut sends them all at
-#                                  the end (one device pick); icloud: parts go to
+#                                  ~/Desktop, which iCloud may sync) and Finder's
+#                                  AirDrop window opens to send them; icloud: parts go to
 #                                  iCloud Drive and upload by themselves.
 #   MIGRATION_SKIP_LIST=<file>     repo paths (relative to ~/workspace, one per
 #                                  line) to leave out, e.g. those the new Mac has.
@@ -184,13 +183,10 @@ step "Done: ${#outputs[@]} part(s), $n repo(s), $errors warning(s)"
 for o in "${outputs[@]}"; do echo "  $(du -h "$o" | cut -f1)  $o"; done
 case $VIA in
   airdrop)
-    if [ -z "${MIGRATION_DIR:-}" ] && shortcuts list 2>/dev/null | grep -qxF "dotfiles AirDrop"; then
-      args=(); for o in "${outputs[@]}"; do args+=(-i "$o"); done
-      echo "  AirDrop: pick the new Mac in the window that opens (they land in its ~/Downloads)."
-      shortcuts run "dotfiles AirDrop" "${args[@]}"
-    elif [ -z "${MIGRATION_DIR:-}" ]; then
+    if [ -z "${MIGRATION_DIR:-}" ]; then
       open -R "${outputs[0]}"
-      echo "  AirDrop the parts above to the new Mac (no \"dotfiles AirDrop\" shortcut: run osx/shortcuts/install.sh)."
+      open "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app" 2>/dev/null
+      echo "  AirDrop the parts above to the new Mac (they land in its ~/Downloads). MIGRATION_VIA=rsync is faster."
     fi
     ;;
   icloud) echo "  In iCloud Drive (dotfiles-migration): wait until they've uploaded." ;;

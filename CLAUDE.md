@@ -16,8 +16,7 @@ Personal macOS setup: zsh, git, Homebrew, iTerm2, macOS settings, Claude Code. *
 - Git identities come from `includeIf` rules in `git/gitconfig.symlink` (personal remotes → gmail, work remotes or `~/workspace/tucows/` → wavelo) loading `git/identity-*.gitconfig`.
 - `ssh/` holds `~/.ssh/config` and the public keys, linked by `ssh/install.sh`, which also runs the Proton Pass SSH agent (launchd) that serves the private keys from the vault "Personal". Private keys never go in the repo.
 - `migrate-out.sh` (old Mac) and `migrate-in.sh` (new Mac) move the private files and the repos with unpushed work in an encrypted bundle (AirDrop or iCloud Drive); both end with `git/unpushed-summary.sh` for those repos. When a new kind of private file matters on a Mac, add it to both. Test them with `MIGRATION_DIR`, `MIGRATION_PASSPHRASE` and a scratch `HOME`, never against the real home.
-- `migrate-repos-out.sh` packs every repo under `~/workspace` into encrypted parts (kind `repos`); `migrate-in.sh` restores all parts and never replaces an existing repo from them.
-- `osx/shortcuts/dotfiles-airdrop.plist` is the "dotfiles AirDrop" shortcut (one Share via AirDrop action); `osx/shortcuts/install.sh` signs it and opens it for the user to add.
+- `migrate-repos-out.sh` copies every repo under `~/workspace` with rsync (`MIGRATION_VIA=rsync`) or packs encrypted parts (kind `repos`); `migrate-in.sh` restores parts and never replaces an existing repo from them. `migrate-dates.py` records and reapplies Finder's "Date Added" and creation dates. The run order is at the top of `docs/new-machine.md`; prefer rsync over a Thunderbolt cable.
 - `homebrew/check-brewfile.sh` checks every Brewfile entry still exists; `.github/workflows/brewfile.yml` runs it weekly and opens an issue.
 - `zsh/zshrc.bkp.symlink` is an old zshrc kept for reference; nothing sources it.
 

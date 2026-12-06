@@ -85,6 +85,24 @@ if command -v brew >/dev/null; then
   comm -23 "$STAGE/installed.txt" "$STAGE/tracked.txt" | sed 's/^/  /' | tee -a "$REPORT"
 fi
 
+say "== In ~/$(basename "$WORKSPACE") but not in any git repo (not carried by the repo copies)"
+# Walk down through folders that only group repos; report what no repo contains.
+non_repo() {
+  for e in "$1"/* "$1"/.[!.]*; do
+    [ -e "$e" ] || [ -L "$e" ] || continue
+    case ${e##*/} in .DS_Store|.localized|.migration-*) continue ;; esac
+    [ -e "$e/.git" ] && continue                                   # a repo
+    if [ -d "$e" ] && [ ! -L "$e" ] && [ -n "$(find "$e" -maxdepth 4 -name .git -print -quit 2>/dev/null)" ]; then
+      non_repo "$e"                                                # groups repos: look inside
+    else
+      size=$(du -sh "$e" 2>/dev/null | cut -f1)
+      note=; case ${e#"$WORKSPACE"/} in go/pkg|go/bin|go/pkg/*) note=" (Go cache/tools: skip)" ;; esac
+      printf '  %6s  %s%s\n' "$size" "${e#"$WORKSPACE"/}" "$note"
+    fi
+  done
+}
+non_repo "$WORKSPACE" | tee -a "$REPORT"
+
 say "== Apps in /Applications that Homebrew and the App Store don't manage"
 {
   brew info --cask --installed --json=v2 2>/dev/null | jq -r '.casks[].artifacts[]? | objects | .app[]? | strings' 2>/dev/null
@@ -140,7 +158,7 @@ for s in "Library/Application Support/BraveSoftware/Brave-Browser"/*/Sessions \
          "Library/Application Support/Google/Chrome"/*/Sessions; do
   add "$s"
 done
-for z in Desktop/*WireGuard*.zip Downloads/*WireGuard*.zip Desktop/*wireguard*.zip; do add "$z"; done
+for z in Migration/*[Ww]ire[Gg]uard*.zip Desktop/*[Ww]ire[Gg]uard*.zip Downloads/*[Ww]ire[Gg]uard*.zip; do add "$z"; done
 
 # Carried repos: .git plus every tracked and untracked file git doesn't ignore.
 : > "$STAGE/repo-files"
@@ -199,16 +217,10 @@ chmod 600 "$out"
 echo "  Saved $out"
 case $VIA in
   airdrop)
-    if shortcuts list 2>/dev/null | grep -qxF "dotfiles AirDrop"; then
-      echo "  AirDrop: pick the new Mac in the window that opens. It lands in the new Mac's ~/Downloads."
-      shortcuts run "dotfiles AirDrop" -i "$out"
-    else
-      open -R "$out"
-      open "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app" 2>/dev/null
-      echo "  AirDrop it to the new Mac: drag it from the Finder window onto the new Mac in AirDrop"
-      echo "  (or right-click › Share › AirDrop). It lands in the new Mac's ~/Downloads."
-      echo "  (osx/shortcuts/install.sh adds the \"dotfiles AirDrop\" shortcut, which opens the picker directly.)"
-    fi
+    open -R "$out"
+    open "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app" 2>/dev/null
+    echo "  AirDrop it to the new Mac: drag it from the Finder window onto the new Mac in AirDrop"
+    echo "  (or right-click › Share › AirDrop). It lands in the new Mac's ~/Downloads."
     ;;
   icloud) echo "  Wait until iCloud has uploaded it (no cloud-arrow on it in Finder) before switching." ;;
 esac
