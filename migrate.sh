@@ -97,9 +97,9 @@ find_macs() {
   done
 }
 
-load_target() {
-  [ -f "$STATE/target" ] || die "No migration target recorded yet: run migrate.sh first."
-  TARGET=$(cat "$STATE/target"); RH=$(cat "$STATE/target-home" 2>/dev/null || echo '~'); PASS_ENV=""
+load_target() { # the recorded new Mac; MIGRATION_TO=user@host overrides it (e.g. cable unplugged, now on Wi-Fi)
+  [ -f "$STATE/target" ] || [ -n "${MIGRATION_TO:-}" ] || die "No migration target recorded yet: run migrate.sh first."
+  TARGET=${MIGRATION_TO:-$(cat "$STATE/target")}; RH=$(cat "$STATE/target-home" 2>/dev/null || echo '~'); PASS_ENV=""
 }
 
 # ---------------------------------------------------------------------------
