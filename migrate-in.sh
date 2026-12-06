@@ -179,6 +179,16 @@ use_rule_identity() {
   fi
 }
 
+# A repo's changed files, leaving out repos nested inside it (those are restored on their own).
+own_changes() {
+  # With --untracked-files=all git lists files one by one; a folder shows up
+  # only when it's a nested repo, and those are skipped.
+  git -C "$1" status --porcelain --untracked-files=all 2>/dev/null | while IFS= read -r line; do
+    f=${line:3}; f=${f%/}
+    [ -e "$1/$f/.git" ] || echo "$line"
+  done
+}
+
 if [ -s "$B/carried-repos.txt" ]; then
   step "Repos carried as they were (unpushed work)"
   WORKSPACE=${WORKSPACE:-$HOME/workspace}
@@ -189,10 +199,11 @@ if [ -s "$B/carried-repos.txt" ]; then
     [ "$dst" = "$DOTFILES" ] && { echo "  $rel: this Mac's dotfiles are kept (the old Mac's changes are in the summary)"; continue; }
     if [ -e "$dst" ]; then
       # A fresh clone with nothing of its own is replaced; anything else is kept.
-      if [ -d "$dst/.git" ] && [ -z "$(git -C "$dst" status --porcelain 2>/dev/null)" ] &&
+      if [ -d "$dst/.git" ] && [ -z "$(own_changes "$dst")" ] &&
          [ -z "$(git -C "$dst" log --oneline --branches --not --remotes 2>/dev/null | head -1)" ] &&
          [ -z "$(git -C "$dst" stash list 2>/dev/null)" ]; then
         aside="$WORKSPACE/.replaced-by-migration/$rel"
+        [ -e "$aside" ] && aside="$aside.$(date +%Y%m%d%H%M%S)"
         mkdir -p "$(dirname "$aside")" && mv "$dst" "$aside"
         echo "  $rel: replaced a fresh clone (kept in ${aside#"$HOME"/})"
       else
@@ -202,7 +213,7 @@ if [ -s "$B/carried-repos.txt" ]; then
     fi
     mkdir -p "$(dirname "$dst")" && mv "$src" "$dst" && use_rule_identity "$dst"
     echo "  $rel: $(git -C "$dst" rev-parse --abbrev-ref HEAD), $(git -C "$dst" status --porcelain | wc -l | tr -d ' ') changed, $(git -C "$dst" stash list | wc -l | tr -d ' ') stashed"
-  done < "$B/carried-repos.txt"
+  done < <(sort "$B/carried-repos.txt")   # parents before the repos nested in them
 fi
 
 if [ -f "$B/repos.tsv" ]; then
