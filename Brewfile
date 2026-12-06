@@ -4,7 +4,6 @@ tap 'hashicorp/tap'
 
 # --- Shell & core utilities ---
 brew 'ack'
-brew 'ag'
 brew 'antigen'
 brew 'coreutils'
 brew 'dockutil'
