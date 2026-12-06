@@ -46,6 +46,7 @@ To leave something out, pick it in the Downloads list before the copy (remembere
 ### A.2 Not carried; by hand if needed
 
 - Login keychain items (private keys, internet passwords that aren't in iCloud Keychain): Keychain Access › File › Export.
+- An app's saved passwords (e.g. Postico's "Postico Saved Password" items): `migrate/keychain-copy.sh send "<service>" [accounts-file]` on the old Mac (macOS asks the keychain password per item; it also reads a reset `login_renamed_*` keychain), then `migrate/keychain-copy.sh receive "/Applications/<App>.app"` on the new Mac. The values go over the migration link in a private file that's deleted after the import; they never show on screen.
 - `/etc/hosts` entries (listed in the report): add them on the new Mac, or to the dotfiles.
 - App data that doesn't sync: Signal Desktop history (Signal's own transfer), Docker volumes (`docker volume ls`), Ollama models, emulator saves, database tool connection lists (export them). `migrate.sh --final-check` lists what this Mac has of these.
 
