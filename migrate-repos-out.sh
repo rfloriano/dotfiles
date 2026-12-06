@@ -95,7 +95,7 @@ if [ "$VIA" = rsync ]; then
   ssh_cmd="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30${MIGRATION_RSYNC_KEY:+ -o IdentitiesOnly=yes -i $MIGRATION_RSYNC_KEY}"
   case $target in
     *:*) host=${target%%:*} rws=${target#*:}
-         on_target() { $ssh_cmd "$host" "cd && $1"; }
+         on_target() { $ssh_cmd "$host" "cd && $1" </dev/null; }   # ssh would eat the loop's input
          rsync_remote=(--rsync-path=/opt/homebrew/bin/rsync -e "$ssh_cmd") ;;
     *)   rws=$target; on_target() { (cd && eval "$1"); }; rsync_remote=() ;;
   esac
@@ -104,7 +104,8 @@ if [ "$VIA" = rsync ]; then
 
   step "Copying with rsync to $target"
   n=0 copied=0 skipped=0 failed=0
-  while IFS= read -r rel; do
+  # The repo list comes in on fd 3, so nothing in the loop (ssh, rsync) can consume it.
+  while IFS= read -r rel <&3; do
     n=$((n + 1))
     d="$rws/$rel"
     # Never merge into a repo already there, unless it's one this script left half-copied.
@@ -120,7 +121,7 @@ if [ "$VIA" = rsync ]; then
     else
       failed=$((failed + 1)); log "[$n/$total] $rel FAILED: $(head -2 "$STAGE/err" | tr '\n' ' ')"
     fi
-  done < "$STAGE/todo.txt"
+  done 3< "$STAGE/todo.txt"
   step "Done: $copied copied, $skipped already there, $failed failed"
   [ "$failed" -eq 0 ] || echo "  Run it again: it resumes the failed and unfinished repos."
   echo "  On the new Mac: ~/workspace/dotfiles/migrate-in.sh --after-rsync (identities and the unpushed-work summary)."
