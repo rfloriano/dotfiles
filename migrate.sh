@@ -4,6 +4,7 @@
 # bootstrap.sh has run on the new Mac and Remote Login is on there:
 #
 #   ~/workspace/dotfiles/migrate.sh             copy everything, restore it on the new Mac
+#   ~/workspace/dotfiles/migrate.sh --check     find the new Mac, set up access, pick the link; copy nothing
 #   ~/workspace/dotfiles/migrate.sh --cleanup   remove the temporary access on both Macs
 #
 # It asks how to reach the new Mac (Thunderbolt/USB4 cable, or the network),
@@ -51,26 +52,25 @@ ask() { # question, default -> answer (default when not interactive)
 }
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }   # quote for the new Mac's shell
 
-SSH_OPTS="-i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -c aes128-gcm@openssh.com"
+SSH_OPTS="-4 -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -c aes128-gcm@openssh.com"
 ssh_to() { ssh $SSH_OPTS -o BatchMode=yes "$TARGET" "$@"; }
 on_new() { # run a shell command on the new Mac, in its home
   ssh_to "export HOME=$(q "$RH")${PASS_ENV:-}; cd \"\$HOME\" && $1" </dev/null
 }
 
-# The Mac at the other end of the Thunderbolt cable: browse Bonjour for SSH
-# (Remote Login) on bridge0, skip this Mac, resolve the other one's 169.254
-# address. Prints "name|address", or nothing.
+# Macs on the network or the Thunderbolt cable with Remote Login on: Bonjour
+# browse for SSH, skipping this Mac. Prints "name|host.local|cable" lines, the
+# one on the cable first ("cable" empty when it isn't on it).
 dns_sd() { t=$(mktemp); dns-sd "$@" > "$t" 2>&1 & p=$!; sleep 3; kill $p 2>/dev/null; wait $p 2>/dev/null; cat "$t"; rm -f "$t"; }
-find_cable_peer() {
-  idx=$(/usr/bin/python3 -I -c "import socket; print(socket.if_nametoindex('bridge0'))" 2>/dev/null) || return
+find_macs() {
+  bidx=$(/usr/bin/python3 -I -c "import socket; print(socket.if_nametoindex('bridge0'))" 2>/dev/null || echo none)
   self=$(scutil --get ComputerName)
-  dns_sd -B _ssh._tcp local | awk -v i="$idx" '$2=="Add" && $4==i { $1=$2=$3=$4=$5=$6=""; sub(/^ +/,""); print }' | sort -u |
-  while IFS= read -r name; do
+  dns_sd -B _ssh._tcp local | awk -v b="$bidx" '$2=="Add" { i=$4; $1=$2=$3=$4=$5=$6=""; sub(/^ +/,""); n[$0]=1; if (i==b) c[$0]=1 }
+      END { for (k in n) print (k in c ? "0" : "1") "|" k "|" (k in c ? "cable" : "") }' | sort |
+  while IFS='|' read -r order name cable; do
     [ "$name" = "$self" ] && continue
     h=$(dns_sd -L "$name" _ssh._tcp local | sed -n 's/.*can be reached at \([^:]*\):.*/\1/p' | head -1)
-    [ -n "$h" ] || continue
-    a=$(dns_sd -G v4 "${h%.}" | awk -v i="$idx" '$2=="Add" && $4==i && $6 ~ /^169\.254\./ {print $6; exit}')
-    [ -n "$a" ] && { echo "$name|$a"; break; }
+    [ -n "$h" ] && echo "$name|${h%.}|$cable"
   done
 }
 
@@ -93,59 +93,94 @@ caffeinate -i -s -w $$ &                # keep this Mac awake while the script r
 
 # ---------------------------------------------------------------------------
 step "The new Mac"
+picked=""
 if [ -n "${MIGRATION_TO:-}" ]; then
-  TARGET=$MIGRATION_TO
-elif [ -f "$STATE/target" ] && [ "$(ask "Resume the migration to $(cat "$STATE/target")? (y/n)" y)" = y ]; then
-  TARGET=$(cat "$STATE/target")
+  TARGET=$MIGRATION_TO; picked=given
+elif [ -f "$STATE/target" ] && [ "$(ask "  Resume the migration to $(cat "$STATE/target")? (y/n)" y)" = y ]; then
+  TARGET=$(cat "$STATE/target"); picked=given
 else
-  echo "  How should the copy travel?"
-  echo "  1. A Thunderbolt or USB4 cable between the Macs: fastest (~600 MB/s measured)"
-  echo "  2. The network: Wi-Fi or Ethernet (~25–110 MB/s); use the new Mac's wired address if it has one"
-  how=$(ask "  1 or 2?" 1)
-  if [ "$how" = 1 ]; then
-    bip=$(ipconfig getifaddr bridge0 2>/dev/null)
-    [ -n "$bip" ] || die "No Thunderbolt Bridge address here: connect the cable (Thunderbolt or USB4, not a charging cable), both Macs on, and run again."
-    echo "  Looking for the new Mac on the cable (it advertises SSH once Remote Login is on)..."
-    found=$(find_cable_peer); peer=${found#*|}
-    [ -n "$found" ] && echo "  Found ${found%|*} at $peer"
-    # Fallback: a Mac this one has already talked to over the cable.
-    [ -n "$peer" ] || peer=$(arp -a -i bridge0 2>/dev/null | sed -n 's/.*(\(169\.254\.[0-9.]*\)).*/\1/p' | grep -vxF "$bip" | head -1)
-    host=$(ask "  New Mac's Thunderbolt Bridge address (on it: ipconfig getifaddr bridge0)" "$peer")
+  echo "  Looking for Macs with Remote Login on (bootstrap.sh turns it on)..."
+  macs=$(find_macs)
+  host=""
+  if [ -n "$macs" ]; then
+    n=0
+    printf '%s\n' "$macs" | while IFS='|' read -r name h cable; do
+      n=$((n + 1)); printf '  %d. %s%s\n' "$n" "$name" "${cable:+  (on the Thunderbolt cable)}"
+    done
+    pick=$(ask "  Which is the new Mac (the name bootstrap.sh showed)? Number, or 0 to type an address" 1)
+    [ "$pick" != 0 ] && host=$(printf '%s\n' "$macs" | sed -n "${pick}p" | cut -d'|' -f2)
   else
-    host=$(ask "  New Mac's name or address (on it: ipconfig getifaddr en0, or the Ethernet port)" "")
+    echo "  None found (Remote Login off on the new Mac, or the network blocks Bonjour)."
   fi
-  [ -n "$host" ] || die "No address given."
+  [ -n "$host" ] || host=$(ask "  New Mac's name or address (bootstrap.sh shows them)" "")
+  [ -n "$host" ] || die "No new Mac given."
   TARGET="$(ask "  Your user name on the new Mac" "$USER")@$host"
 fi
-echo "$TARGET" > "$STATE/target"
 host=${TARGET#*@}
 
 # ---------------------------------------------------------------------------
 step "Access"
 [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N "" -C migration-rsync -f "$KEY"
+fp=$(ssh-keyscan -4 -t ed25519 "$host" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')
+[ -n "$fp" ] || die "Can't reach $host on port 22: is Remote Login on? (new Mac: System Settings › General › Sharing)"
 if ! ssh_to true 2>/dev/null; then
-  fp=$(ssh-keyscan -t ed25519 "$host" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')
-  [ -n "$fp" ] || die "Can't reach $host on port 22: is Remote Login on? (new Mac: System Settings › General › Sharing)"
   echo "  New Mac's host key: $fp"
   echo "  On the new Mac, this must match: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
   [ "$(ask "  Does it match? (y/n)" n)" = y ] || die "Stopped: host key not confirmed."
-  ssh-keyscan -t ed25519 "$host" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+  ssh-keyscan -4 -t ed25519 "$host" >> "$HOME/.ssh/known_hosts" 2>/dev/null
   echo "  Installing the temporary key: enter the new Mac user's password."
-  ssh-copy-id -i "$KEY.pub" "$TARGET" >/dev/null || die "Couldn't install the key."
-  # Only this Mac may use it (LAN or Thunderbolt addresses), and only to run commands.
-  lan=$(ipconfig getifaddr "$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')" 2>/dev/null)
-  from="${lan:+$lan,}169.254.*"
+  ssh-copy-id -i "$KEY.pub" -o AddressFamily=inet "$TARGET" >/dev/null || die "Couldn't install the key."
+  # Only this Mac may use it (any of its addresses, cable included), and only to run commands.
+  from=$( { ifconfig | awk '/inet /{print $2}' | grep -v '^127\.' | grep -v '^169\.254\.'; echo '169.254.*'; } | paste -sd, -)
   ssh_to "sed -i '' 's|^ssh-ed25519 \\(.*\\) migration-rsync\$|from=\"$from\",restrict ssh-ed25519 \\1 migration-rsync|' ~/.ssh/authorized_keys" ||
     die "Couldn't restrict the key."
 fi
 ssh_to true || die "The key doesn't work."
 RH=${MIGRATION_TARGET_HOME:-$(ssh_to 'printf %s "$HOME"')}
+
+# ---------------------------------------------------------------------------
+if [ -z "$picked" ]; then
+  step "Fastest link: Thunderbolt cable, then Ethernet, then Wi-Fi"
+  best=""
+  while IFS='|' read -r rank kind dev ip; do
+    [ -n "$ip" ] || continue
+    [ "$kind" = thunderbolt ] && [ -z "$(ipconfig getifaddr bridge0 2>/dev/null)" ] && continue   # no cable here
+    nc -z -G 3 "$ip" 22 >/dev/null 2>&1 || continue
+    best="$kind|$dev|$ip"; break
+  done <<EOF2
+$(ssh_to "sh $(q "$RH")/workspace/dotfiles/migrate/addresses.sh --machine")
+EOF2
+  if [ -n "$best" ]; then
+    IFS='|' read -r kind dev ip <<EOF2
+$best
+EOF2
+    case $kind in thunderbolt) label="Thunderbolt cable" ;; ethernet) label="Ethernet" ;; *) label="Wi-Fi" ;; esac
+    echo "  $label: $ip ($dev on the new Mac)"
+    [ "$kind" = wifi ] && echo "  (a Thunderbolt cable or Ethernet would be much faster)"
+    if [ "$(ask "  Same address bootstrap.sh showed on the new Mac for $label? (y/n)" y)" = y ]; then
+      if [ "$ip" != "$host" ]; then
+        k=$(ssh-keyscan -4 -t ed25519 "$ip" 2>/dev/null)
+        [ "$(printf '%s\n' "$k" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')" = "$fp" ] ||
+          die "$ip answers with a different host key than $host: stopped."
+        printf '%s\n' "$k" >> "$HOME/.ssh/known_hosts"
+        TARGET="${TARGET%@*}@$ip"; host=$ip
+      fi
+    fi
+  else
+    echo "  Couldn't reach the new Mac on its other addresses: staying on $host."
+  fi
+fi
+echo "$TARGET" > "$STATE/target"
 echo "$RH" > "$STATE/target-home"
 PASS_ENV=""
 for v in MIGRATE_IGNORE_RUNNING MIGRATION_SKIP_SETTINGS MIGRATION_REPLACE_TABS; do
   eval "val=\${$v:-}"; [ -n "$val" ] && PASS_ENV="$PASS_ENV; export $v=$(q "$val")"
 done
 echo "  $TARGET (home $RH)"
+if [ "${1:-}" = --check ]; then
+  echo "  Check done: the new Mac is reachable with the key; nothing was copied."
+  exit 0
+fi
 
 on_new "test -x /opt/homebrew/bin/rsync && test -x workspace/dotfiles/migrate-in.sh" ||
   die "The new Mac isn't ready: run bootstrap.sh there first (it installs rsync and the dotfiles)."
