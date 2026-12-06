@@ -1,0 +1,4 @@
+# Installed on purpose without being in the Brewfile; doctor.sh doesn't warn about these.
+# One per line, as brew bundle dump writes them.
+brew "librdkafka"
+brew "avro-c"

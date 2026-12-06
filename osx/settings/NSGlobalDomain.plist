@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AppleEnableSwipeNavigateWithScrolls</key>
+	<false/>
+	<key>AppleInterfaceStyle</key>
+	<string>Dark</string>
+	<key>AppleLanguages</key>
+	<array>
+		<string>en-BR</string>
+		<string>pt-BR</string>
+	</array>
+	<key>AppleLocale</key>
+	<string>en_BR</string>
+	<key>AppleMeasurementUnits</key>
+	<string>Centimeters</string>
+	<key>AppleMetricUnits</key>
+	<true/>
+	<key>AppleMiniaturizeOnDoubleClick</key>
+	<false/>
+	<key>ApplePressAndHoldEnabled</key>
+	<false/>
+	<key>AppleReduceDesktopTinting</key>
+	<false/>
+	<key>AppleShowAllExtensions</key>
+	<true/>
+	<key>AppleShowScrollBars</key>
+	<string>Automatic*</string>
+	<key>AppleTemperatureUnit</key>
+	<string>Celsius</string>
+	<key>InitialKeyRepeat</key>
+	<integer>10</integer>
+	<key>KeyRepeat</key>
+	<integer>1</integer>
+	<key>NSAutomaticCapitalizationEnabled</key>
+	<true/>
+	<key>NSAutomaticDashSubstitutionEnabled</key>
+	<false/>
+	<key>NSAutomaticPeriodSubstitutionEnabled</key>
+	<true/>
+	<key>NSQuitAlwaysKeepsWindows</key>
+	<true/>
+	<key>com.apple.mouse.doubleClickThreshold</key>
+	<real>0.5</real>
+	<key>com.apple.mouse.scaling</key>
+	<real>1.5</real>
+	<key>com.apple.mouse.tapBehavior</key>
+	<integer>1</integer>
+	<key>com.apple.scrollwheel.scaling</key>
+	<real>0.5</real>
+	<key>com.apple.swipescrolldirection</key>
+	<false/>
+	<key>com.apple.trackpad.forceClick</key>
+	<false/>
+	<key>com.apple.trackpad.scaling</key>
+	<real>1.0</real>
+</dict>
+</plist>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>autohide</key>
+	<true/>
+	<key>expose-animation-duration</key>
+	<real>0.10000000149011612</real>
+	<key>largesize</key>
+	<real>58.0</real>
+	<key>magnification</key>
+	<true/>
+	<key>orientation</key>
+	<string>left</string>
+	<key>version</key>
+	<integer>1</integer>
+	<key>wvous-br-corner</key>
+	<integer>14</integer>
+	<key>wvous-br-modifier</key>
+	<integer>0</integer>
+</dict>
+</plist>

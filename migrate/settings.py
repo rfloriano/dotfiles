@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Carry macOS preferences between Macs (used by migrate.sh and migrate-in.sh).
 
-  export <settings.txt> <outdir>   old Mac: write one plist per domain, filtered
-  apply  <outdir>                  new Mac: merge each into the current values
+  export   <settings.txt> <outdir>   old Mac: write one plist per domain, filtered
+  apply    <outdir>                  new Mac: merge each into the current values
+  snapshot <settings.txt> <outdir>   save this Mac's settings into the repo (osx/settings),
+                                     as XML, without personal traces, for fresh setups
 
 Merging is key by key: the old Mac's value wins, keys only on the new Mac stay.
 """
@@ -66,6 +68,29 @@ def export(settings_path, outdir):
             print("  %-55s %3d setting(s)" % (("-currentHost " if host else "") + domain, len(values)))
 
 
+# The repo is public: a snapshot leaves out binary values (bookmarks, file
+# references) and traces of recent use.
+SNAPSHOT_SKIP = ["*Recent*", "*recent*", "*LastRootDirectory*", "BulkRename*", "BulkLast*", "NSNav*",
+                 "*Bookmark*", "*LastChange*", "*Heartbeat*", "location-last"]
+
+
+def snapshot(settings_path, outdir):
+    os.makedirs(outdir, exist_ok=True)
+    for old in os.listdir(outdir):
+        if old.endswith(".plist"):
+            os.remove(os.path.join(outdir, old))
+    for host, domain, only, skip in parse(settings_path):
+        values = read_domain(host, domain)
+        if only:
+            values = {k: v for k, v in values.items() if matches(k, only)}
+        values = {k: v for k, v in values.items()
+                  if not matches(k, skip + ALWAYS_SKIP + SNAPSHOT_SKIP) and not isinstance(v, (bytes, bytearray))}
+        if values:
+            with open(os.path.join(outdir, filename(host, domain)), "wb") as f:
+                plistlib.dump(values, f, fmt=plistlib.FMT_XML, sort_keys=True)
+            print("  %-55s %3d setting(s)" % (("-currentHost " if host else "") + domain, len(values)))
+
+
 def apply(outdir):
     for name in sorted(os.listdir(outdir)):
         if not name.endswith(".plist"):
@@ -86,6 +111,8 @@ def apply(outdir):
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "export":
         export(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 4 and sys.argv[1] == "snapshot":
+        snapshot(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "apply":
         apply(sys.argv[2])
     else:
