@@ -12,7 +12,7 @@ Goal: the new Mac works like the old one. Two scripts do almost everything: `mig
 ## A. On the old Mac, before switching
 
 1. **Browser sync on** (Brave Sync, Chrome Sync). Copying a Chromium profile to another Mac loses its extensions: the extension list is signed with a key tied to the machine. Sync brings extensions, bookmarks, history and passwords; the bundle below brings the open windows.
-2. **WireGuard:** Manage Tunnels › ⋯ › Export Tunnels to Zip, onto the Desktop. The bundle picks it up.
+2. **WireGuard:** Manage Tunnels › ⋯ › Export Tunnels to Zip, onto the Desktop. The bundle picks it up. (The Desktop syncs to iCloud: delete the zip from it once the bundle is made.)
 3. **Quit Claude Code, Brave and Chrome.** Give Terminal Full Disk Access (System Settings › Privacy & Security), for the browser sessions.
 4. **Run it**, in Terminal:
    ```sh
@@ -94,6 +94,7 @@ Work tools: `zshrc` sources `~/workspace/tucows/monos-architecture/toolbelt/tuco
 
 - Proton Pass (personal), 1Password (work; Settings › Developer › Integrate with 1Password CLI, for `zshrc`'s VPN helper).
 - Brave, Chrome: sign in to sync.
+- iCloud: System Settings › your name › iCloud › iCloud Drive › **Desktop & Documents Folders** on (the old Mac had it on; no command can turn it on). Empty this Mac's Desktop of anything private first: it all goes to iCloud. `doctor.sh` checks it.
 - Rectangle Pro: licence (Paddle receipt "Your Rectangle Pro order" in Gmail), then import `rectangle/RectangleProConfig.json`.
 - WireGuard: Import Tunnel(s) from File, pick the zip in `~/Downloads`, allow the VPN configuration, delete the zip.
 - Accessibility and other permission prompts as apps ask.

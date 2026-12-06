@@ -35,6 +35,7 @@ check "key repeat" "defaults read -g KeyRepeat" "1"
 check "natural scrolling off" "defaults read -g com.apple.swipescrolldirection" "0"
 check "Dock on the left" "defaults read com.apple.dock orientation" "left"
 check "Safari Develop menu" "defaults read com.apple.Safari IncludeDevelopMenu 2>/dev/null || echo 'unset: needs Full Disk Access, rerun osx/install.sh'" "1"
+check "iCloud Desktop & Documents" "[ \"\$(defaults read com.apple.finder FXICloudDriveDesktop 2>/dev/null)\" = 1 ] && echo on || echo 'off: System Settings › your name › iCloud › iCloud Drive › Desktop & Documents Folders'" "on"
 check "iTerm2 settings folder" "defaults read com.googlecode.iterm2 PrefsCustomFolder" "$DOTFILES/iterm2"
 
 echo "GitHub and git"

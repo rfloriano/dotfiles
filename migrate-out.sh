@@ -5,8 +5,8 @@
 #   ~/workspace/dotfiles/migrate-out.sh
 #
 # Without a terminal (e.g. run by Claude Code), give the passphrase in a file:
-#   umask 077; openssl rand -base64 32 > ~/Desktop/migration-passphrase.txt
-#   MIGRATION_PASSPHRASE_FILE=~/Desktop/migration-passphrase.txt migrate-out.sh
+#   mkdir -p ~/Migration; umask 077; openssl rand -base64 32 > ~/Migration/passphrase.txt
+#   MIGRATION_PASSPHRASE_FILE=~/Migration/passphrase.txt migrate-out.sh
 #
 # 1. Lists repos with work that isn't on a remote (unpushed commits, changed
 #    files, stashes) and packs them as they are, so nothing needs pushing.
@@ -31,15 +31,16 @@ REPORT="$STAGE/report.txt"
 step() { printf '\n\033[1m› %s\033[0m\n' "$1"; }
 say() { echo "$*" | tee -a "$REPORT"; }
 
-# Where the bundle goes: AirDrop (saved to the Desktop, then sent) or iCloud Drive.
+# Where the bundle goes: AirDrop (saved to ~/Migration, then sent) or iCloud Drive.
+# Never ~/Desktop or ~/Documents: with iCloud Desktop & Documents on, they sync.
 if [ -n "${MIGRATION_DIR:-}" ]; then
   DEST=$MIGRATION_DIR VIA=folder
 elif [ -t 0 ]; then
   printf 'Send the bundle by [1] AirDrop (fast, both Macs nearby) or [2] iCloud Drive? [1] '
   read -r via
-  case $via in 2) DEST=$ICLOUD VIA=icloud ;; *) DEST="$HOME/Desktop" VIA=airdrop ;; esac
+  case $via in 2) DEST=$ICLOUD VIA=icloud ;; *) DEST="$HOME/Migration" VIA=airdrop ;; esac
 else
-  DEST="$HOME/Desktop" VIA=airdrop
+  DEST="$HOME/Migration" VIA=airdrop
 fi
 
 # ---------------------------------------------------------------------------

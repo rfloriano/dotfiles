@@ -6,8 +6,8 @@
 # On the new Mac, migrate-in.sh restores the parts, adding only repos it
 # doesn't have. Asks nothing once started, so it can run unattended:
 #
-#   umask 077; openssl rand -base64 32 > ~/Desktop/migration-passphrase.txt
-#   MIGRATION_PASSPHRASE_FILE=~/Desktop/migration-passphrase.txt \
+#   mkdir -p ~/Migration; umask 077; openssl rand -base64 32 > ~/Migration/passphrase.txt
+#   MIGRATION_PASSPHRASE_FILE=~/Migration/passphrase.txt \
 #     ~/workspace/dotfiles/migrate-repos-out.sh
 #
 # Settings (environment):
@@ -17,10 +17,11 @@
 #                                  rfloriano@rfloriano-mac.local:workspace, Remote
 #                                  Login on the new Mac, and Homebrew rsync on both.
 #                                  MIGRATION_RSYNC_KEY: SSH key to log in with.
-#   MIGRATION_VIA=airdrop|icloud   airdrop (default): parts go to ~/Desktop and
-#                                  the "dotfiles AirDrop" shortcut sends them all
-#                                  at the end (one device pick); icloud: parts go
-#                                  to iCloud Drive and upload by themselves.
+#   MIGRATION_VIA=airdrop|icloud   airdrop (default): parts go to ~/Migration (not
+#                                  ~/Desktop, which iCloud may sync) and the
+#                                  "dotfiles AirDrop" shortcut sends them all at
+#                                  the end (one device pick); icloud: parts go to
+#                                  iCloud Drive and upload by themselves.
 #   MIGRATION_SKIP_LIST=<file>     repo paths (relative to ~/workspace, one per
 #                                  line) to leave out, e.g. those the new Mac has.
 #   MIGRATION_PART_GB=10           target size of each part before compression.
@@ -33,7 +34,7 @@ ws_rel=${WORKSPACE#"$HOME"/}
 VIA=${MIGRATION_VIA:-airdrop}
 PART_BYTES=${MIGRATION_PART_BYTES:-$(( ${MIGRATION_PART_GB:-10} * 1024 * 1024 * 1024 ))}   # bytes override: tests
 ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles-migration"
-case $VIA in icloud) DEST=$ICLOUD ;; *) DEST="$HOME/Desktop" ;; esac
+case $VIA in icloud) DEST=$ICLOUD ;; *) DEST="$HOME/Migration" ;; esac
 DEST=${MIGRATION_DIR:-$DEST}
 export PATH="/opt/homebrew/bin:$PATH"
 STAGE=$(mktemp -d)
