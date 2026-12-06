@@ -14,7 +14,8 @@
 #   MIGRATION_VIA=rsync            no parts: copy each repo straight into the new
 #                                  Mac's ~/workspace over SSH (fast, resumable, no
 #                                  clicks). Needs MIGRATION_RSYNC_DEST, e.g.
-#                                  rfloriano@rfloriano-mac.local:workspace, Remote
+#                                  rfloriano@<new Mac's WIRED IP>:workspace (its
+#                                  Wi-Fi address doubles the wireless hops), Remote
 #                                  Login on the new Mac, and Homebrew rsync on both.
 #                                  MIGRATION_RSYNC_KEY: SSH key to log in with.
 #   MIGRATION_VIA=airdrop|icloud   airdrop (default): parts go to ~/Migration (not
