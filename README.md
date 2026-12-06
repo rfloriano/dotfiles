@@ -49,6 +49,8 @@ identities, languages. Exits 1 if anything fails.
 | `git/list-recent-repos.sh`, `git/clone-repos.sh` | list active repos on the old Mac, clone them on the new one |
 | `git/unpushed-summary.sh` | what in a repo isn't on any remote: branches, changed files, stashes |
 | `migrate-out.sh`, `migrate-in.sh` | encrypted bundle of private files, from the old Mac to the new one |
+| `migrate-repos-out.sh` | every repo under `~/workspace`, in encrypted 10 GB parts, e.g. overnight |
+| `osx/shortcuts/` | the "dotfiles AirDrop" shortcut the migration scripts send bundles with |
 | `ssh/` | `~/.ssh/config` and the public keys (private keys never) |
 | `homebrew/check-brewfile.sh` | is every Brewfile entry still available? Runs weekly as a GitHub Action |
 | `osx/install.sh`, `osx/dock.sh` | macOS settings and Dock layout |

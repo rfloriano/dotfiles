@@ -148,6 +148,7 @@ while IFS= read -r rel; do
   r="$WORKSPACE/$rel"
   printf '%s\0' "$ws_rel/$rel/.git" >> "$STAGE/repo-files"   # whole .git: refs, stashes, objects
   git -C "$r" ls-files -z --cached --others --exclude-standard | while IFS= read -r -d '' f; do
+    [ -d "$r/${f%/}/.git" ] && continue   # a nested repo: packed on its own
     { [ -e "$r/$f" ] || [ -L "$r/$f" ]; } && printf '%s\0' "$ws_rel/$rel/$f"
   done >> "$STAGE/repo-files"
   echo "  ~/$ws_rel/$rel"
@@ -197,10 +198,16 @@ chmod 600 "$out"
 echo "  Saved $out"
 case $VIA in
   airdrop)
-    open -R "$out"
-    open "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app" 2>/dev/null
-    echo "  AirDrop it to the new Mac: drag it from the Finder window onto the new Mac in AirDrop"
-    echo "  (or right-click › Share › AirDrop). It lands in the new Mac's ~/Downloads."
+    if shortcuts list 2>/dev/null | grep -qxF "dotfiles AirDrop"; then
+      echo "  AirDrop: pick the new Mac in the window that opens. It lands in the new Mac's ~/Downloads."
+      shortcuts run "dotfiles AirDrop" -i "$out"
+    else
+      open -R "$out"
+      open "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app" 2>/dev/null
+      echo "  AirDrop it to the new Mac: drag it from the Finder window onto the new Mac in AirDrop"
+      echo "  (or right-click › Share › AirDrop). It lands in the new Mac's ~/Downloads."
+      echo "  (osx/shortcuts/install.sh adds the \"dotfiles AirDrop\" shortcut, which opens the picker directly.)"
+    fi
     ;;
   icloud) echo "  Wait until iCloud has uploaded it (no cloud-arrow on it in Finder) before switching." ;;
 esac

@@ -20,6 +20,35 @@ trap 'rm -rf "$STAGE"' EXIT
 step() { printf '\n\033[1m› %s\033[0m\n' "$1"; }
 running() { [ -z "${MIGRATE_IGNORE_RUNNING:-}" ] && pgrep -xq "$1"; }
 
+ask_passphrase() {
+  if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ -n "${MIGRATION_PASSPHRASE_FILE:-}" ]; then
+    MIGRATION_PASSPHRASE=$(cat "$MIGRATION_PASSPHRASE_FILE") || exit 1
+  fi
+  if [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
+    [ -t 0 ] || { echo "  No terminal to ask for the passphrase: set MIGRATION_PASSPHRASE_FILE."; exit 1; }
+    printf '  Passphrase (from Proton Pass): '; read -rs MIGRATION_PASSPHRASE; echo
+  fi
+  export MIGRATION_PASSPHRASE
+}
+
+# Repo parts from migrate-repos-out.sh (repos-*-partNN.tgz.enc): restore each in turn.
+if [ $# -eq 0 ]; then
+  for ph in "$SRC_DIR"/.repos-*.icloud; do [ -e "$ph" ] && brctl download "$ph" 2>/dev/null; done
+  parts=$(ls "$HOME"/Downloads/repos-*.tgz.enc "$SRC_DIR"/repos-*.tgz.enc 2>/dev/null | sort)
+  if [ -n "$parts" ]; then
+    step "Repo parts ($(echo "$parts" | wc -l | tr -d ' '))"
+    echo "$parts" | sed 's/^/  /'
+    ask_passphrase
+    failed=0
+    while IFS= read -r part; do "$0" "$part" || failed=$((failed + 1)); done <<PARTS
+$parts
+PARTS
+    [ "$failed" -eq 0 ] && echo "All parts restored. Delete them (here and on the old Mac) when everything looks right." ||
+      echo "$failed part(s) failed: see above."
+    exit "$failed"
+  fi
+fi
+
 # ---------------------------------------------------------------------------
 step "Finding the bundle"
 bundle=${1:-}
@@ -42,17 +71,11 @@ fi
 echo "  $bundle"
 
 step "Decrypting"
-if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ -n "${MIGRATION_PASSPHRASE_FILE:-}" ]; then
-  MIGRATION_PASSPHRASE=$(cat "$MIGRATION_PASSPHRASE_FILE") || exit 1
-fi
-if [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
-  [ -t 0 ] || { echo "  No terminal to ask for the passphrase: set MIGRATION_PASSPHRASE_FILE."; exit 1; }
-  printf '  Passphrase (from Proton Pass): '; read -rs MIGRATION_PASSPHRASE; echo
-fi
-export MIGRATION_PASSPHRASE
+ask_passphrase
 /usr/bin/openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:MIGRATION_PASSPHRASE \
   -in "$bundle" | tar -xzf - -C "$STAGE" || { echo "  Wrong passphrase, or the file is damaged."; exit 1; }
 B=$STAGE
+KIND=$(cat "$B/bundle-kind" 2>/dev/null || echo full)   # full (migrate-out.sh) or repos (migrate-repos-out.sh)
 
 restore() { # path relative to ~: copy it over only if it isn't here yet
   [ -e "$B/$1" ] || return 0
@@ -65,6 +88,7 @@ restore() { # path relative to ~: copy it over only if it isn't here yet
   cp -Rp "$B/$1" "$HOME/$1" && echo "  ~/$1"
 }
 
+if [ "$KIND" = full ]; then
 # ---------------------------------------------------------------------------
 step "Credentials"
 for p in .zshrc.secrets .aws .aws-personal .netrc .pgpass .npmrc; do restore "$p"; done
@@ -161,6 +185,8 @@ for z in "$B"/Desktop/*.zip "$B"/Downloads/*.zip; do
   cp "$z" "$HOME/Downloads/" && echo "  ~/Downloads/${z##*/}: in WireGuard, Import Tunnel(s) from File, then delete the zip"
 done
 
+fi   # end of the full bundle's private files
+
 # ---------------------------------------------------------------------------
 if [ -f "$B/report.txt" ]; then
   step "What the old Mac had that the dotfiles don't track yet"
@@ -198,6 +224,10 @@ if [ -s "$B/carried-repos.txt" ]; then
     src="$B/$ws_rel/$rel" dst="$WORKSPACE/$rel"
     [ -d "$src/.git" ] || { echo "  $rel: not in the bundle"; continue; }
     [ "$dst" = "$DOTFILES" ] && { echo "  $rel: this Mac's dotfiles are kept (the old Mac's changes are in the summary)"; continue; }
+    if [ -e "$dst" ] && [ "$KIND" = repos ]; then
+      echo "  $rel: already here, kept"
+      continue
+    fi
     if [ -e "$dst" ]; then
       # A fresh clone with nothing of its own is replaced; anything else is kept.
       if [ -d "$dst/.git" ] && [ -z "$(own_changes "$dst")" ] &&
@@ -212,7 +242,7 @@ if [ -s "$B/carried-repos.txt" ]; then
         continue
       fi
     fi
-    mkdir -p "$(dirname "$dst")" && mv "$src" "$dst" && use_rule_identity "$dst"
+    mkdir -p "$(dirname "$dst")" && mv "$src" "$dst" && use_rule_identity "$dst" && echo "$rel" >> "$B/restored.txt"
     echo "  $rel: $(git -C "$dst" rev-parse --abbrev-ref HEAD), $(git -C "$dst" status --porcelain | wc -l | tr -d ' ') changed, $(git -C "$dst" stash list | wc -l | tr -d ' ') stashed"
   done < <(sort "$B/carried-repos.txt")   # parents before the repos nested in them
 fi
@@ -228,14 +258,16 @@ if [ -f "$B/repos.tsv" ]; then
   fi
 fi
 
-if [ -s "$B/carried-repos.txt" ]; then
-  step "Summary: work that isn't on any remote yet (saved as ~/Downloads/migration-unpushed.txt)"
+touch "$B/restored.txt"
+if [ -s "$B/carried-repos.txt" ] && { [ "$KIND" = full ] || [ -s "$B/restored.txt" ]; }; then
+  step "Summary: work that isn't on any remote yet (added to ~/Downloads/$([ "$KIND" = repos ] && echo repos || echo migration)-unpushed.txt)"
   WORKSPACE=${WORKSPACE:-$HOME/workspace}
   while IFS= read -r rel; do
     [ -d "$WORKSPACE/$rel/.git" ] && sh "$DOTFILES/git/unpushed-summary.sh" "$WORKSPACE/$rel"
-  done < "$B/carried-repos.txt" | tee "$HOME/Downloads/migration-unpushed.txt"
+  done < "$([ "$KIND" = repos ] && echo "$B/restored.txt" || echo "$B/carried-repos.txt")" |
+    if [ "$KIND" = repos ]; then tee -a "$HOME/Downloads/repos-unpushed.txt"; else tee "$HOME/Downloads/migration-unpushed.txt"; fi
   echo "Push, commit or drop these as you get to them."
 fi
 
-echo
-echo "Done. When everything looks right, delete the bundle (here, and on the old Mac): $bundle"
+[ "$KIND" = repos ] ||
+  { echo; echo "Done. When everything looks right, delete the bundle (here, and on the old Mac): $bundle"; }

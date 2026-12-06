@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>WFWorkflowClientVersion</key><string>2607.0.2</string>
+	<key>WFWorkflowMinimumClientVersion</key><integer>900</integer>
+	<key>WFWorkflowIcon</key>
+	<dict>
+		<key>WFWorkflowIconStartColor</key><integer>463140863</integer>
+		<key>WFWorkflowIconGlyphNumber</key><integer>59511</integer>
+	</dict>
+	<key>WFWorkflowTypes</key><array/>
+	<key>WFWorkflowInputContentItemClasses</key>
+	<array>
+		<string>WFGenericFileContentItem</string>
+	</array>
+	<key>WFWorkflowHasShortcutInputVariables</key><true/>
+	<key>WFWorkflowActions</key>
+	<array>
+		<dict>
+			<key>WFWorkflowActionIdentifier</key><string>is.workflow.actions.airdropdocument</string>
+			<key>WFWorkflowActionParameters</key>
+			<dict>
+				<key>WFInput</key>
+				<dict>
+					<key>Value</key>
+					<dict><key>Type</key><string>ExtensionInput</string></dict>
+					<key>WFSerializationType</key><string>WFTextTokenAttachment</string>
+				</dict>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>
