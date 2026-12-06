@@ -4,6 +4,9 @@
 # github-rfloriano alias (account rfloriano). The keys come from the files in
 # ~/.ssh or, if Proton Pass is the SSH agent, from Proton Pass: ssh then finds
 # the matching key in the agent through the .pub files this repo provides.
+# The keys live in the Proton Pass vault "Personal" (imported with
+# pass-cli item create ssh-key import --from-private-key <file> --title <name>
+#   --password --vault-name Personal).
 
 Host github-rfloriano
   HostName github.com
@@ -20,5 +23,8 @@ Host github.com
   IdentitiesOnly yes
 
 Host *
+  # Proton Pass serves the keys (ssh/install.sh runs its agent). If it isn't
+  # running, ssh falls back to the key files in ~/.ssh and the keychain.
+  IdentityAgent ~/.ssh/proton-pass-agent.sock
   AddKeysToAgent yes
   UseKeychain yes

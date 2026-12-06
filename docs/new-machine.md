@@ -44,7 +44,13 @@ When a Brewfile entry fails because Homebrew renamed or removed it, find the rep
 
 ### 3. SSH
 
-`ssh/install.sh` links `~/.ssh/config` and the public keys to `ssh/` in this repo. The private keys come from the bundle, or from Proton Pass as the SSH agent (paid Proton Pass plans; Settings › General › Use Proton Pass as SSH agent, then the setup command it gives): ssh matches the agent's keys through the `.pub` files.
+`ssh/install.sh` links `~/.ssh/config` and the public keys to `ssh/` in this repo, and runs Proton Pass's SSH agent at login (launchd service `me.rfloriano.proton-pass-ssh-agent`, socket `~/.ssh/proton-pass-agent.sock`). The private keys live in the Proton Pass vault **Personal**; ssh matches them through the `.pub` files. So on a new Mac SSH works once the user runs `pass-cli login` (in Terminal; browser sign-in) and then `~/workspace/dotfiles/ssh/install.sh`. Check: `ssh -v -T git@github-rfloriano` shows "Server accepts key ... explicit agent".
+
+The key files from the bundle are the fallback: when the agent isn't running, ssh uses them with the keychain. To add a key to Proton Pass (asks for the key's existing passphrase, twice):
+```sh
+pass-cli item create ssh-key import --from-private-key ~/.ssh/<key> --title <key> --password --vault-name Personal
+```
+Compare fingerprints afterwards (`pass-cli ssh-agent debug --vault-name Personal` against `ssh-keygen -lf ~/.ssh/<key>.pub`): they must match.
 
 | Key | Used for |
 |---|---|

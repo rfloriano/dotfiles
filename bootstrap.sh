@@ -82,8 +82,8 @@ fi
 step "Things only you can do"
 cat <<'EOF'
   1. Sign in: Proton Pass, 1Password (work), Brave and Chrome sync, Claude app.
-  2. No restore bundle? Copy the SSH keys into ~/.ssh (docs/new-machine.md), then
-     ssh-add --apple-use-keychain ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo
+  2. SSH: pass-cli login, then ~/workspace/dotfiles/ssh/install.sh (Proton Pass serves the keys).
+     Without Proton Pass, the bundle's key files work: ssh-add --apple-use-keychain ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo
   3. gh auth login -h github.com -p ssh --skip-ssh-key -w   (rfloriano, then rfloriano-tc)
   4. Claude Code: claude, then claude-work; /login in each.
   5. iTerm2 › Install Claude Code Integration (puts the status hooks back).

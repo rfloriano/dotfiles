@@ -19,3 +19,40 @@ link "$src/config" "$HOME/.ssh/config"
 for pub in "$src"/*.pub; do
   link "$pub" "$HOME/.ssh/${pub##*/}"
 done
+
+# Proton Pass SSH agent, started at login by launchd. Needs pass-cli signed in
+# (pass-cli login); until then ssh uses the key files.
+PASS_CLI=$(command -v pass-cli || echo /opt/homebrew/bin/pass-cli)
+label=me.rfloriano.proton-pass-ssh-agent
+plist="$HOME/Library/LaunchAgents/$label.plist"
+if [ -x "$PASS_CLI" ] && "$PASS_CLI" info >/dev/null 2>&1; then
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$plist.new" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$PASS_CLI</string><string>ssh-agent</string><string>start</string>
+    <string>--vault-name</string><string>Personal</string>
+    <string>--socket-path</string><string>$HOME/.ssh/proton-pass-agent.sock</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/proton-pass-ssh-agent.log</string>
+</dict>
+</plist>
+PLIST
+  if cmp -s "$plist.new" "$plist" && launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+    rm "$plist.new"
+  else
+    mv "$plist.new" "$plist"
+    launchctl bootout "gui/$(id -u)/$label" 2>/dev/null
+    launchctl bootstrap "gui/$(id -u)" "$plist" && echo "  Started the Proton Pass SSH agent (at login from now on)"
+  fi
+else
+  echo "  Proton Pass SSH agent: run pass-cli login, then ssh/install.sh again"
+fi

@@ -41,6 +41,7 @@ echo "GitHub and git"
 check "ssh personal" "ssh -o BatchMode=yes -T git@github-rfloriano 2>&1 | cut -c1-15" "Hi rfloriano!*"
 check "ssh work" "ssh -o BatchMode=yes -T git@github.com 2>&1 | cut -c1-18" "Hi rfloriano-tc!*"
 check "gh accounts" "gh auth status 2>&1 | grep -c 'Logged in'" "2"
+check "Proton Pass SSH agent" "SSH_AUTH_SOCK=$HOME/.ssh/proton-pass-agent.sock ssh-add -l 2>/dev/null | wc -l | tr -d ' '" "[1-9]*"
 check "dotfiles remote" "git -C $DOTFILES remote get-url origin" "git@github-rfloriano:*"
 t=$(mktemp -d)
 git init -q "$t/p" && git -C "$t/p" remote add origin git@github-rfloriano:rfloriano/x.git
