@@ -20,6 +20,48 @@ trap 'rm -rf "$STAGE"' EXIT
 step() { printf '\n\033[1m› %s\033[0m\n' "$1"; }
 running() { [ -z "${MIGRATE_IGNORE_RUNNING:-}" ] && pgrep -xq "$1"; }
 
+# Drop a repo's own outdated email when the gitconfig rules give it one.
+use_rule_identity() {
+  local_email=$(git -C "$1" config --local user.email) || return 0
+  git -C "$1" config --local --unset user.email; name=$(git -C "$1" config --local user.name)
+  git -C "$1" config --local --unset user.name 2>/dev/null
+  if [ -z "$(git -C "$1" config user.email)" ]; then   # no rule matches: keep the repo's own
+    git -C "$1" config --local user.email "$local_email"
+    [ -n "$name" ] && git -C "$1" config --local user.name "$name"
+  fi
+}
+
+# A repo's changed files, leaving out repos nested inside it (those are restored on their own).
+own_changes() {
+  # With --untracked-files=all git lists files one by one; a folder shows up
+  # only when it's a nested repo, and those are skipped.
+  git -C "$1" status --porcelain --untracked-files=all 2>/dev/null | while IFS= read -r line; do
+    f=${line:3}; f=${f%/}
+    [ -e "$1/$f/.git" ] || echo "$line"
+  done
+}
+
+# After migrate-repos-out.sh copied repos here with rsync: apply the identity
+# rules and summarize their unpushed work.
+if [ "${1:-}" = --after-rsync ]; then
+  WORKSPACE=${WORKSPACE:-$HOME/workspace}
+  list="$WORKSPACE/.migration-rsynced.txt"
+  [ -s "$list" ] || { echo "Nothing copied by rsync yet ($list is missing)."; exit 0; }
+  step "Repos copied by rsync ($(sort -u "$list" | grep -c .))"
+  sort -u "$list" | while IFS= read -r rel; do
+    r="$WORKSPACE/$rel"
+    if [ -e "$r/.migration-incomplete" ]; then echo "  $rel: copy unfinished: run migrate-repos-out.sh again"; continue; fi
+    [ -d "$r/.git" ] || { echo "  $rel: missing"; continue; }
+    use_rule_identity "$r"
+  done
+  sort -u "$list" | while IFS= read -r rel; do
+    [ -d "$WORKSPACE/$rel/.git" ] && sh "$DOTFILES/git/unpushed-summary.sh" "$WORKSPACE/$rel"
+  done | grep -B1 -E '^   ' | grep -v '^--$' | tee "$HOME/Downloads/repos-unpushed.txt"
+  echo "(repos with nothing unpushed aren't listed; saved to ~/Downloads/repos-unpushed.txt)"
+  mv "$list" "$list.done-$(date +%Y%m%d%H%M)"
+  exit 0
+fi
+
 ask_passphrase() {
   if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ -n "${MIGRATION_PASSPHRASE_FILE:-}" ]; then
     MIGRATION_PASSPHRASE=$(cat "$MIGRATION_PASSPHRASE_FILE") || exit 1
@@ -195,26 +237,7 @@ if [ -f "$B/report.txt" ]; then
   echo "  (saved as ~/Downloads/migration-report.txt: add what you want to the repo)"
 fi
 
-# Drop a repo's own outdated email when the gitconfig rules give it one.
-use_rule_identity() {
-  local_email=$(git -C "$1" config --local user.email) || return 0
-  git -C "$1" config --local --unset user.email; name=$(git -C "$1" config --local user.name)
-  git -C "$1" config --local --unset user.name 2>/dev/null
-  if [ -z "$(git -C "$1" config user.email)" ]; then   # no rule matches: keep the repo's own
-    git -C "$1" config --local user.email "$local_email"
-    [ -n "$name" ] && git -C "$1" config --local user.name "$name"
-  fi
-}
 
-# A repo's changed files, leaving out repos nested inside it (those are restored on their own).
-own_changes() {
-  # With --untracked-files=all git lists files one by one; a folder shows up
-  # only when it's a nested repo, and those are skipped.
-  git -C "$1" status --porcelain --untracked-files=all 2>/dev/null | while IFS= read -r line; do
-    f=${line:3}; f=${f%/}
-    [ -e "$1/$f/.git" ] || echo "$line"
-  done
-}
 
 if [ -s "$B/carried-repos.txt" ]; then
   step "Repos carried as they were (unpushed work)"

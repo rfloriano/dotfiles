@@ -11,6 +11,12 @@
 #     ~/workspace/dotfiles/migrate-repos-out.sh
 #
 # Settings (environment):
+#   MIGRATION_VIA=rsync            no parts: copy each repo straight into the new
+#                                  Mac's ~/workspace over SSH (fast, resumable, no
+#                                  clicks). Needs MIGRATION_RSYNC_DEST, e.g.
+#                                  rfloriano@rfloriano-mac.local:workspace, Remote
+#                                  Login on the new Mac, and Homebrew rsync on both.
+#                                  MIGRATION_RSYNC_KEY: SSH key to log in with.
 #   MIGRATION_VIA=airdrop|icloud   airdrop (default): parts go to ~/Desktop and
 #                                  the "dotfiles AirDrop" shortcut sends them all
 #                                  at the end (one device pick); icloud: parts go
@@ -36,7 +42,8 @@ trap 'rm -rf "$STAGE"' EXIT
 step() { printf '\n\033[1m› %s\033[0m\n' "$1"; }
 log() { printf '%s %s\n' "$(date +%H:%M:%S)" "$*"; }
 
-# Passphrase first: nothing below should stop to ask.
+# Passphrase first: nothing below should stop to ask. (rsync needs none: SSH encrypts.)
+if [ "$VIA" = rsync ]; then MIGRATION_PASSPHRASE=unused; fi
 if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ -n "${MIGRATION_PASSPHRASE_FILE:-}" ]; then
   MIGRATION_PASSPHRASE=$(cat "$MIGRATION_PASSPHRASE_FILE") || exit 1
 fi
@@ -51,7 +58,7 @@ if [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
   MIGRATION_PASSPHRASE=$p1
 fi
 export MIGRATION_PASSPHRASE
-mkdir -p "$DEST"
+[ "$VIA" = rsync ] || mkdir -p "$DEST"
 
 # ---------------------------------------------------------------------------
 step "Finding repos under ~/$ws_rel"
@@ -65,8 +72,60 @@ find "$WORKSPACE" \( -name node_modules -o -name vendor -o -name .venv -o -name 
 echo "$dot_rel" >> "$STAGE/skip.txt"
 grep -vxF -f "$STAGE/skip.txt" "$STAGE/all.txt" > "$STAGE/todo.txt"
 total=$(grep -c . "$STAGE/todo.txt")
-echo "  $(grep -c . "$STAGE/all.txt") repos; $((total)) to pack, $(( $(grep -c . "$STAGE/all.txt") - total )) left out (already on the new Mac, or dotfiles)"
+echo "  $(grep -c . "$STAGE/all.txt") repos; $((total)) to $([ "$VIA" = rsync ] && echo copy || echo pack), $(( $(grep -c . "$STAGE/all.txt") - total )) left out (already on the new Mac, or dotfiles)"
 [ "$total" -gt 0 ] || exit 0
+
+# A repo's files: whole .git plus tracked and untracked files git doesn't ignore,
+# leaving out nested repos (each is handled on its own). NUL-separated, relative to
+# ~/workspace (rsync) or ~ (tar), per $2.
+repo_files() {
+  r="$WORKSPACE/$1" prefix=$2
+  printf '%s\0' "$prefix$1/.git"
+  git -C "$r" ls-files -z --cached --others --exclude-standard 2>/dev/null | while IFS= read -r -d '' f; do
+    [ -d "$r/${f%/}/.git" ] && continue
+    { [ -e "$r/$f" ] || [ -L "$r/$f" ]; } && printf '%s\0' "$prefix$1/$f"
+  done
+}
+
+# ---------------------------------------------------------------------------
+if [ "$VIA" = rsync ]; then
+  RSYNC=$(command -v /opt/homebrew/bin/rsync rsync | head -1)
+  "$RSYNC" --version | head -1 | grep -q 'version 3' || { echo "Homebrew rsync is needed: brew install rsync"; exit 1; }
+  target=${MIGRATION_RSYNC_DEST:?set MIGRATION_RSYNC_DEST, e.g. rfloriano@rfloriano-mac.local:workspace}
+  ssh_cmd="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30${MIGRATION_RSYNC_KEY:+ -o IdentitiesOnly=yes -i $MIGRATION_RSYNC_KEY}"
+  case $target in
+    *:*) host=${target%%:*} rws=${target#*:}
+         on_target() { $ssh_cmd "$host" "cd && $1"; }
+         rsync_remote=(--rsync-path=/opt/homebrew/bin/rsync -e "$ssh_cmd") ;;
+    *)   rws=$target; on_target() { (cd && eval "$1"); }; rsync_remote=() ;;
+  esac
+  q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\''/g")"; }   # quote for the target's shell
+  on_target "mkdir -p $(q "$rws") && echo ok" >/dev/null || { echo "Can't reach $target (Remote Login on? key authorized?)"; exit 1; }
+
+  step "Copying with rsync to $target"
+  n=0 copied=0 skipped=0 failed=0
+  while IFS= read -r rel; do
+    n=$((n + 1))
+    d="$rws/$rel"
+    # Never merge into a repo already there, unless it's one this script left half-copied.
+    state=$(on_target "if [ -e $(q "$d/.migration-incomplete") ]; then echo resume; elif [ -e $(q "$d/.git") ]; then echo exists; else echo new; fi")
+    if [ "$state" = exists ]; then
+      skipped=$((skipped + 1)); log "[$n/$total] $rel: already on the new Mac, left alone"; continue
+    fi
+    on_target "mkdir -p $(q "$d") && touch $(q "$d/.migration-incomplete")"
+    repo_files "$rel" "" > "$STAGE/files"
+    if "$RSYNC" -a -r --from0 --files-from="$STAGE/files" ${rsync_remote[@]+"${rsync_remote[@]}"} "$WORKSPACE/" "$target/" 2>"$STAGE/err"; then
+      on_target "rm -f $(q "$d/.migration-incomplete") && echo $(q "$rel") >> $(q "$rws/.migration-rsynced.txt")"
+      copied=$((copied + 1)); log "[$n/$total] $rel  ($(du -sh "$WORKSPACE/$rel/.git" 2>/dev/null | cut -f1) .git)"
+    else
+      failed=$((failed + 1)); log "[$n/$total] $rel FAILED: $(head -2 "$STAGE/err" | tr '\n' ' ')"
+    fi
+  done < "$STAGE/todo.txt"
+  step "Done: $copied copied, $skipped already there, $failed failed"
+  [ "$failed" -eq 0 ] || echo "  Run it again: it resumes the failed and unfinished repos."
+  echo "  On the new Mac: ~/workspace/dotfiles/migrate-in.sh --after-rsync (identities and the unpushed-work summary)."
+  exit "$failed"
+fi
 
 # ---------------------------------------------------------------------------
 host=$(scutil --get LocalHostName 2>/dev/null || hostname -s)
@@ -104,12 +163,7 @@ while IFS= read -r rel; do
     log "ERROR: only $((free / 1024 / 1024 / 1024)) GB free; stopping. Packed parts are kept."
     break
   fi
-  : > "$STAGE/files"
-  printf '%s\0' "$ws_rel/$rel/.git" >> "$STAGE/files"
-  git -C "$r" ls-files -z --cached --others --exclude-standard 2>/dev/null | while IFS= read -r -d '' f; do
-    [ -d "$r/${f%/}/.git" ] && continue   # a nested repo: packed on its own
-    { [ -e "$r/$f" ] || [ -L "$r/$f" ]; } && printf '%s\0' "$ws_rel/$rel/$f"
-  done >> "$STAGE/files"
+  repo_files "$rel" "$ws_rel/" > "$STAGE/files"
   if (cd "$HOME" && tar --format pax -rf "$tarfile" --null -T "$STAGE/files") 2>"$STAGE/err"; then :; else
     errors=$((errors + 1)); log "WARNING $rel: $(head -3 "$STAGE/err" | tr '\n' ' ')"
   fi
