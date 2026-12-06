@@ -29,6 +29,9 @@
 #   MIGRATION_YES=1                don't ask to confirm
 #   MIGRATION_SSH_KEYS=1           also copy ~/.ssh private keys (default: no;
 #                                  they come from Proton Pass)
+#   MIGRATION_HOST_KEY=SHA256:...  the new Mac's host key fingerprint, to confirm it
+#                                  without a terminal (on it: ssh-keygen -lf
+#                                  /etc/ssh/ssh_host_ed25519_key.pub)
 #   MIGRATION_EXCLUDE=<file>       extra paths to leave out, relative to ~,
 #                                  e.g. /Downloads/some-huge-dump
 
@@ -121,13 +124,23 @@ host=${TARGET#*@}
 # ---------------------------------------------------------------------------
 step "Access"
 [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N "" -C migration-rsync -f "$KEY"
-fp=$(ssh-keyscan -4 -t ed25519 "$host" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')
+keyscan() { ssh-keyscan -4 -t ed25519 "$1" 2>/dev/null | grep -v '^#'; }   # OpenSSH 10 adds a comment line
+hostkey=$(keyscan "$host")
+fp=$(printf '%s\n' "$hostkey" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')
 [ -n "$fp" ] || die "Can't reach $host on port 22: is Remote Login on? (new Mac: System Settings › General › Sharing)"
-if ! ssh_to true 2>/dev/null; then
+# Confirm who the new Mac is the first time, even if a key already logs in: a
+# server that accepts the key doesn't prove it's your Mac.
+if ! ssh-keygen -F "$host" >/dev/null 2>&1; then
   echo "  New Mac's host key: $fp"
   echo "  On the new Mac, this must match: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
-  [ "$(ask "  Does it match? (y/n)" n)" = y ] || die "Stopped: host key not confirmed."
-  ssh-keyscan -4 -t ed25519 "$host" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+  if [ -n "${MIGRATION_HOST_KEY:-}" ]; then
+    [ "$MIGRATION_HOST_KEY" = "$fp" ] || die "Stopped: host key isn't MIGRATION_HOST_KEY."
+  else
+    [ "$(ask "  Does it match? (y/n)" n)" = y ] || die "Stopped: host key not confirmed (without a terminal, set MIGRATION_HOST_KEY=<fingerprint>)."
+  fi
+  printf '%s\n' "$hostkey" >> "$HOME/.ssh/known_hosts"
+fi
+if ! ssh_to true 2>/dev/null; then
   echo "  Installing the temporary key: enter the new Mac user's password."
   ssh-copy-id -i "$KEY.pub" -o AddressFamily=inet "$TARGET" >/dev/null || die "Couldn't install the key."
   # Only this Mac may use it (any of its addresses, cable included), and only to run commands.
@@ -159,7 +172,7 @@ EOF2
     [ "$kind" = wifi ] && echo "  (a Thunderbolt cable or Ethernet would be much faster)"
     if [ "$(ask "  Same address bootstrap.sh showed on the new Mac for $label? (y/n)" y)" = y ]; then
       if [ "$ip" != "$host" ]; then
-        k=$(ssh-keyscan -4 -t ed25519 "$ip" 2>/dev/null)
+        k=$(keyscan "$ip")
         [ "$(printf '%s\n' "$k" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')" = "$fp" ] ||
           die "$ip answers with a different host key than $host: stopped."
         printf '%s\n' "$k" >> "$HOME/.ssh/known_hosts"
