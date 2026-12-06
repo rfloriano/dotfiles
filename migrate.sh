@@ -149,7 +149,7 @@ plan_lists() {
   done
   [ -f "$STATE/exclude-picked.txt" ] && cat "$STATE/exclude-picked.txt" >> "$STATE/exclude.txt"
   [ -n "${MIGRATION_EXCLUDE:-}" ] && grep -v '^#' "$MIGRATION_EXCLUDE" >> "$STATE/exclude.txt"
-  echo "/.DS_Store" >> "$STATE/exclude.txt"
+  echo ".DS_Store" >> "$STATE/exclude.txt"
   find "$WORKSPACE" \( -name node_modules -o -name .venv -o -name venv -o -name .terraform \) -prune \
     -o -name .git -print -prune 2>/dev/null | sed "s#^$WORKSPACE/##; s#/\.git\$##" | sort > "$STAGE/repos-all.txt"
 }
@@ -163,7 +163,19 @@ compare() { # extra rsync options...
     -e "ssh $SSH_OPTS -o BatchMode=yes" --rsync-path=/opt/homebrew/bin/rsync "$HOME/" "$TARGET:$RH/" 2>/dev/null
 }
 missing_only() { grep -E '^(<f|cd|cL|cS|cD)\+\+\+' | grep -vE ' \.migration-'; }
-changed_only() { grep -E '^<f[^+]' | grep -v '/\.git/'; }   # git's own files change with any use of a repo
+changed_only() { grep -E '^<f[^+]' | grep -vE '/\.git(/|$)'; }   # git's own files change with any use of a repo
+
+# macOS keeps what runs over SSH out of Desktop, Documents, Downloads, Movies,
+# Music and Pictures unless the new Mac allows it: then the copy can't write
+# there and the comparison can't look inside. Stops with the steps if so.
+need_remote_access() {
+  blocked=$(ssh_to "cd $(q "$RH") && while IFS= read -r n; do [ -d \"\$n\" ] && ! ls \"\$n\" >/dev/null 2>&1 && echo \"\$n\"; done; true" < "$STAGE/home.txt")
+  [ -z "$blocked" ] && return 0
+  echo "  macOS on the new Mac keeps SSH out of: $(printf '%s\n' "$blocked" | paste -sd, - | sed 's/,/, /g')"
+  echo "  On the new Mac: System Settings › General › Sharing › ⓘ next to Remote Login ›"
+  echo "  \"Allow full disk access for remote users\" on. Turn it off again after the migration."
+  die "Stopped: run again once that's on."
+}
 
 # ---------------------------------------------------------------------------
 if [ "$MODE" = --final-check ]; then
@@ -171,6 +183,7 @@ if [ "$MODE" = --final-check ]; then
   ssh_to true || die "The new Mac isn't reachable with the key ($TARGET): is Remote Login still on?"
   [ -f "$STATE/workspace-skip.txt" ] || die "No migration recorded here yet."
   plan_lists
+  need_remote_access
   step "Compared with the new Mac (every file; takes a few minutes)"
   compare > "$STATE/final-compare.txt"
   missing=$(missing_only < "$STATE/final-compare.txt" | wc -l | tr -d ' ')
@@ -305,6 +318,7 @@ free_kb=$(on_new "df -k . | awk 'NR==2{print \$4}'")
 # ---------------------------------------------------------------------------
 step "Planning"
 plan_lists
+need_remote_access
 REPORT="$STAGE/report.txt"; : > "$REPORT"
 say() { echo "$*" >> "$REPORT"; }
 
@@ -419,12 +433,61 @@ else
   mark_phase export
 fi
 
+# Repos the new Mac already had are left alone. What only this Mac has in them
+# goes over anyway: branches and tags the new Mac lacks, stashes and detached
+# worktree commits, in one git bundle per repo (only the commits it lacks),
+# added by migrate-in.sh; so do the admin entries of their worktrees elsewhere
+# in ~/workspace (those get copied), so they keep working. Uncommitted changes
+# in those repos stay here: the report lists them.
+step "Repos the new Mac already had: work only this Mac has"
+rm -rf "$STAGE/bundles"; mkdir -p "$STAGE/bundles"; : > "$STAGE/bundles/list.txt"; : > "$STAGE/bundles/worktrees.txt"
+skipped=$(sed -n 's#^/\(.*\)/$#\1#p' "$STATE/workspace-skip.txt")
+is_skipped() { printf '%s\n' "$skipped" | while IFS= read -r s; do case "$1/" in "$s"/*) echo y; break ;; esac; done | grep -q y; }
+say "== Repos the new Mac already had (its copy kept)"
+WS_REAL=$(cd "$WORKSPACE" && pwd -P)    # git prints worktree paths resolved
+nb=0
+while IFS= read -r r <&3; do
+  R="$WORKSPACE/$r"; [ -d "$R/.git" ] || continue
+  g() { git -C "$R" "$@"; }
+  { g for-each-ref --format='%(objectname) %(refname)' refs/heads refs/tags
+    g stash list --format='%H' | awk '{ print $1, "stash/" NR - 1 }'
+    g worktree list --porcelain | awk '/^worktree /{ n = substr($0, 10); sub(/.*\//, "", n) } /^HEAD /{ h = $2 } /^detached/{ print h, "wt/" n }'
+  } > "$STAGE/refs.txt"
+  ssh_to "cd $(q "$RH") && workspace/dotfiles/migrate-in.sh --which-refs $(q "$RH/$ws_rel/$r")" < "$STAGE/refs.txt" > "$STAGE/answer.txt" || continue
+  if grep -qE '^(need|point) ' "$STAGE/answer.txt"; then
+    nb=$((nb + 1))
+    grep -E '^(need|point) ' "$STAGE/answer.txt" | cut -d' ' -f2- > "$STAGE/bundles/$nb.refs"
+    if grep -q '^need ' "$STAGE/answer.txt"; then
+      g for-each-ref --format='%(refname)' refs/old-mac | while read -r x; do g update-ref -d "$x"; done
+      i=0
+      grep '^need ' "$STAGE/answer.txt" | while read -r _ sha _; do i=$((i + 1)); g update-ref "refs/old-mac/$i" "$sha"; done
+      { g for-each-ref --format='%(refname)' refs/old-mac
+        sed -n 's/^have //p' "$STAGE/answer.txt" | g cat-file --batch-check='%(objectname) %(objecttype)' | awk '$2 != "missing" { print "^" $1 }'
+      } | g bundle create "$STAGE/bundles/$nb.bundle" --stdin 2>/dev/null || say "  $r: couldn't bundle its work"
+      g for-each-ref --format='%(refname)' refs/old-mac | while read -r x; do g update-ref -d "$x"; done
+    fi
+    printf '%s\t%s\n' "$nb" "$ws_rel/$r" >> "$STAGE/bundles/list.txt"
+    say "  $r: $(wc -l < "$STAGE/bundles/$nb.refs" | tr -d ' ') branch(es), tag(s), stash(es) or worktree commit(s) brought over"
+  fi
+  g worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r p; do
+    case $p in
+      "$WS_REAL/$r"|"$WS_REAL/$r"/*) d=$(git -C "$p" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+                   [ "$d" -gt 0 ] && say "  ${p#"$WS_REAL"/}: $d uncommitted change(s), left on this Mac" ;;
+      "$WS_REAL"/*) rel=${p#"$WS_REAL"/}; is_skipped "$rel" && continue
+                   admin=$(git -C "$p" rev-parse --absolute-git-dir 2>/dev/null) || continue
+                   "${RS[@]}" -q --ignore-existing --mkpath "$admin/" "$TARGET:$RH/$ws_rel/$r/.git/worktrees/${admin##*/}/" &&
+                     printf '%s\t%s\n' "$ws_rel/$r" "$ws_rel/$rel" >> "$STAGE/bundles/worktrees.txt" ;;
+    esac
+  done
+done 3< <(printf '%s\n' "$skipped")
+echo "  $nb repo(s) with work to bring over; $(wc -l < "$STAGE/bundles/worktrees.txt" | tr -d ' ') worktree(s) elsewhere relinked"
+
 step "To be merged on the new Mac (Claude Code, histories, browser sessions)"
 on_new "mkdir -p .migration-staging/home && chmod 700 .migration-staging"
 timed "Merge items" -R -r --files-from="$STAGE/merge.txt" --exclude='.claude*/cache/' --exclude='.claude*/telemetry/' \
   --exclude='.claude*/shell-snapshots/' --exclude='.claude*/session-env/' --exclude='.claude*/statsig/' \
   --exclude='.claude*/sessions/' "$HOME/" "$TARGET:$RH/.migration-staging/home/" || die "Copy failed: run again to resume."
-"${RS[@]}" -q "$STAGE/settings" "$STAGE/dates" "$STAGE/repos.txt" "$STAGE/report.txt" "$LOG" "$TARGET:$RH/.migration-staging/" ||
+"${RS[@]}" -q -r "$STAGE/settings" "$STAGE/dates" "$STAGE/bundles" "$STAGE/repos.txt" "$STAGE/report.txt" "$LOG" "$TARGET:$RH/.migration-staging/" ||
   die "Copy failed: run again to resume."
 
 if done_phase workspace; then echo; echo "  ~/$ws_rel: already copied (verified below)"; else

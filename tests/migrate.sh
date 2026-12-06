@@ -84,7 +84,15 @@ mkrepo "$A/nested" n; echo secret > "$A/.env"; echo .env > "$A/.gitignore"
 long="$A/$(printf 'd%.0s' $(seq 60))/$(printf 'e%.0s' $(seq 60))/$(printf 'f%.0s' $(seq 60))/$(printf 'g%.0s' $(seq 60))"
 mkdir -p "$long" && echo deep > "$long/file.txt"
 ln -s "$(printf 'x%.0s' $(seq 150))" "$A/dangling"
-mkrepo "$O/workspace/shared" OLD; mkdir -p "$O/workspace/notes" && echo note > "$O/workspace/notes/n.md"
+mkrepo "$O/workspace/shared" OLD; mkdir -p "$O/workspace/notes"
+# The new Mac has its own "shared": the old one's work that it lacks must come over.
+S=$O/workspace/shared
+git -C "$S" checkout -qb feature-x && echo fx > "$S/fx" && git -C "$S" add fx && git -C "$S" commit -qm fx && git -C "$S" checkout -q main
+git -C "$S" tag v-old; echo stashed >> "$S/f"; git -C "$S" stash -q
+git -C "$S" worktree add -q "$O/workspace/shared-wt" -b wt-branch && echo w > "$O/workspace/shared-wt/w" &&
+  git -C "$O/workspace/shared-wt" add w && git -C "$O/workspace/shared-wt" commit -qm w
+echo uncommitted >> "$S/f"
+mkdir -p "$O/Music" "$N/Music" && echo song > "$O/Music/s.mp3"; touch "$O/Downloads/photos/.DS_Store" && echo note > "$O/workspace/notes/n.md"
 mkdir -p "$O/workspace/go/pkg" && echo cache > "$O/workspace/go/pkg/c"
 echo inst > "$O/Downloads/setup.dmg"; echo pic > "$O/Downloads/photos/a.jpg"; echo doc > "$O/Downloads/doc.pdf"
 echo mov > "$O/Movies/m.mov"; echo cfg > "$O/.config/tool/c"; chmod 644 "$O/.config/tool/c"
@@ -106,6 +114,11 @@ run env MIGRATION_HOST_KEY=SHA256:wrong /bin/bash ./migrate.sh --check; ok "wron
 run env MIGRATION_HOST_KEY="$fp" /bin/bash ./migrate.sh --check;     ok "right host key: --check passes" has "$T/out" "Check done"
 ok "no comment lines in known_hosts" sh -c "! grep -q '^#' '$O/.ssh/known_hosts'"
 
+chmod 000 "$N/Music"                     # like macOS keeping SSH out of ~/Music
+run /bin/bash ./migrate.sh
+ok "hidden folder on the new Mac stops the copy" sh -c "grep -q 'keeps SSH out of: Music' '$T/out' && [ ! -e '$N/Movies/m.mov' ]"
+chmod 755 "$N/Music"
+
 run /bin/bash ./migrate.sh; cp "$T/out" "$T/run1"
 W=$N/workspace/proj/app
 ok "run finishes and verifies" has "$T/run1" "Verified: nothing missing"
@@ -115,6 +128,14 @@ ok "repo: nested repo" sh -c "git -C '$W/nested' log --oneline | grep -q init"
 ok "repo: 240-char path" same "$(cat "$N/workspace/proj/app/${long#"$A"/}/file.txt" 2>/dev/null)" deep
 ok "repo: dangling symlink" sh -c "[ -L '$W/dangling' ]"
 ok "existing repo not overwritten" same "$(cat "$N/workspace/shared/f")" NEW
+SN=$N/workspace/shared
+ok "existing repo: missing branch added" same "$(git -C "$SN" rev-parse feature-x 2>/dev/null)" "$(git -C "$S" rev-parse feature-x)"
+ok "existing repo: taken name as old-mac/" same "$(git -C "$SN" rev-parse old-mac/main 2>/dev/null)" "$(git -C "$S" rev-parse main)"
+ok "existing repo: tag added" same "$(git -C "$SN" rev-parse v-old 2>/dev/null)" "$(git -C "$S" rev-parse v-old)"
+ok "existing repo: stash added" same "$(git -C "$SN" stash list | wc -l | tr -d ' ')" 1
+ok "existing repo: worktree elsewhere works" sh -c "[ \"\$(git -C '$N/workspace/shared-wt' rev-parse --abbrev-ref HEAD)\" = wt-branch ] && [ \"\$(cd '$N/workspace/shared-wt' && cd \"\$(git rev-parse --git-common-dir)\" && pwd -P)\" = \"\$(cd '$SN/.git' && pwd -P)\" ]"
+ok "existing repo: uncommitted work reported" sh -c "grep -q 'shared: 1 uncommitted' '$N/Migration/report.txt'"
+ok ".DS_Store left out below the top" sh -c "[ ! -e '$N/Downloads/photos/.DS_Store' ]"
 ok "non-repo folder" same "$(cat "$N/workspace/notes/n.md" 2>/dev/null)" note
 ok "go/pkg skipped" sh -c "[ ! -e '$N/workspace/go/pkg' ]"
 ok "dotfiles untouched" sh -c "[ -L '$N/workspace/dotfiles' ]"
@@ -134,6 +155,7 @@ ok "speed reported" has "$T/run1" "/s$"
 run /bin/bash ./migrate.sh; cp "$T/out" "$T/run2"
 ok "rerun skips finished phases" has "$T/run2" "already copied"
 ok "rerun keeps history single" same "$(tr '\n' ' ' < "$N/.zsh_history")" "old-cmd new-cmd "
+ok "rerun adds no second stash" same "$(git -C "$SN" stash list | wc -l | tr -d ' ')" 1
 
 run /bin/bash ./migrate.sh --final-check
 ok "final check: nothing missing" has "$T/out" "Nothing from the copied folders is missing"

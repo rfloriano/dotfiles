@@ -84,6 +84,10 @@ if [ "$MODE" = move ]; then
   step "Moving from the old Mac"
   sudo systemsetup -f -setremotelogin on >/dev/null 2>&1 && echo "  Remote Login on (migrate.sh --cleanup reminds you to turn it off after)" ||
     { echo "  Turn on Remote Login: System Settings › General › Sharing"; open "x-apple.systempreferences:com.apple.Sharing-Settings.extension"; }
+  echo "  Also there, in the ⓘ next to Remote Login: \"Allow full disk access for remote users\" on,"
+  echo "  or macOS keeps the copy out of Downloads, Movies, Music... (migrate.sh checks and stops)."
+  echo "  Turn it off again after the migration."
+  open "x-apple.systempreferences:com.apple.Sharing-Settings.extension"
   sh ./migrate/addresses.sh
   echo "  On the old Mac, in Terminal:"
   echo "      git -C ~/workspace/dotfiles pull && ~/workspace/dotfiles/migrate.sh"
