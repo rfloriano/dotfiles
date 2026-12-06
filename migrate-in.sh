@@ -68,7 +68,8 @@ restore() { # path relative to ~: copy it over only if it isn't here yet
 # ---------------------------------------------------------------------------
 step "Credentials"
 for p in .zshrc.secrets .aws .aws-personal .netrc .pgpass .npmrc; do restore "$p"; done
-[ -f "$HOME/.zshrc.secrets" ] && chmod 600 "$HOME/.zshrc.secrets"
+for f in .zshrc.secrets .netrc .pgpass .npmrc; do [ -f "$HOME/$f" ] && chmod 600 "$HOME/$f"; done
+for d in .aws .aws-personal; do [ -d "$HOME/$d" ] && chmod -R go-rwx "$HOME/$d"; done
 
 step "SSH keys"
 mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
