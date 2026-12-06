@@ -82,7 +82,7 @@ fi
 step "Things only you can do"
 cat <<'EOF'
   1. Sign in: Proton Pass, 1Password (work), Brave and Chrome sync, Claude app.
-  2. SSH: pass-cli login, then ~/workspace/dotfiles/ssh/install.sh (Proton Pass serves the keys).
+  2. SSH: ~/workspace/dotfiles/ssh/pass-login.sh (signs in to pass-cli; Proton Pass serves the keys).
      Without Proton Pass, the bundle's key files work: ssh-add --apple-use-keychain ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo
   3. gh auth login -h github.com -p ssh --skip-ssh-key -w   (rfloriano, then rfloriano-tc)
   4. Claude Code: claude, then claude-work; /login in each.

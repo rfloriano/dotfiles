@@ -44,13 +44,13 @@ When a Brewfile entry fails because Homebrew renamed or removed it, find the rep
 
 ### 3. SSH
 
-`ssh/install.sh` links `~/.ssh/config` and the public keys to `ssh/` in this repo, and runs Proton Pass's SSH agent at login (launchd service `me.rfloriano.proton-pass-ssh-agent`, socket `~/.ssh/proton-pass-agent.sock`). The private keys live in the Proton Pass vault **Personal**; ssh matches them through the `.pub` files. So on a new Mac SSH works once the user runs `pass-cli login` (in Terminal; browser sign-in) and then `~/workspace/dotfiles/ssh/install.sh`. Check: `ssh -v -T git@github-rfloriano` shows "Server accepts key ... explicit agent".
+`ssh/install.sh` links `~/.ssh/config` and the public keys to `ssh/` in this repo, and runs Proton Pass's SSH agent at login (launchd service `me.rfloriano.proton-pass-ssh-agent`, socket `~/.ssh/proton-pass-agent.sock`). The private keys live in the Proton Pass vault **Personal**; ssh matches them through the `.pub` files. So on a new Mac SSH works once the user runs `~/workspace/dotfiles/ssh/pass-login.sh` in Terminal (browser sign-in). Don't use a bare `pass-cli login` while the agent service is installed: its retries every 30 seconds can break saving the session ("Error persisting session store"); `pass-login.sh` pauses the agent first. Check: `ssh -v -T git@github-rfloriano` shows "Server accepts key ... explicit agent".
 
 The key files from the bundle are the fallback: when the agent isn't running, ssh uses them with the keychain. To add a key to Proton Pass (asks for the key's existing passphrase, twice):
 ```sh
 pass-cli item create ssh-key import --from-private-key ~/.ssh/<key> --title <key> --password --vault-name Personal
 ```
-Compare fingerprints afterwards (`pass-cli ssh-agent debug --vault-name Personal` against `ssh-keygen -lf ~/.ssh/<key>.pub`): they must match. Without the key files, a signed-out `pass-cli` means no SSH; `ssh/agent-hint.sh` (run by `ssh/config`) then prints "Proton Pass SSH agent isn't serving keys ... Run: pass-cli login" above GitHub's "Permission denied (publickey)".
+Compare fingerprints afterwards (`pass-cli ssh-agent debug --vault-name Personal` against `ssh-keygen -lf ~/.ssh/<key>.pub`): they must match. Without the key files, a signed-out `pass-cli` means no SSH; `ssh/agent-hint.sh` (run by `ssh/config`) then prints "Proton Pass SSH agent isn't serving keys ... Run: ~/workspace/dotfiles/ssh/pass-login.sh" above GitHub's "Permission denied (publickey)".
 
 | Key | Used for |
 |---|---|

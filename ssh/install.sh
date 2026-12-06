@@ -21,7 +21,7 @@ for pub in "$src"/*.pub; do
 done
 
 # Proton Pass SSH agent, started at login by launchd. Needs pass-cli signed in
-# (pass-cli login); until then ssh uses the key files.
+# (ssh/pass-login.sh); until then ssh has no keys, unless key files are in ~/.ssh.
 PASS_CLI=$(command -v pass-cli || echo /opt/homebrew/bin/pass-cli)
 label=me.rfloriano.proton-pass-ssh-agent
 plist="$HOME/Library/LaunchAgents/$label.plist"
@@ -54,5 +54,5 @@ PLIST
     launchctl bootstrap "gui/$(id -u)" "$plist" && echo "  Started the Proton Pass SSH agent (at login from now on)"
   fi
 else
-  echo "  Proton Pass SSH agent: run pass-cli login, then ssh/install.sh again"
+  echo "  Proton Pass SSH agent: run ~/workspace/dotfiles/ssh/pass-login.sh (signs in and starts it)"
 fi
