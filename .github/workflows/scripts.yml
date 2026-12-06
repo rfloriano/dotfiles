@@ -16,7 +16,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Syntax, with each script's own shell
         run: |
           rc=0
@@ -33,7 +33,7 @@ jobs:
   migration:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tools the migration uses
         run: brew install rsync jq
       - name: Remote Login, for the SSH test

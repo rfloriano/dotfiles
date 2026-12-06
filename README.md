@@ -21,7 +21,9 @@ Moving from another Mac: bootstrap the new Mac (it offers to turn on Remote
 Login), connect the two with a Thunderbolt cable (or use the network), and run
 **one command on the old Mac**: `~/workspace/dotfiles/migrate.sh`. It copies
 `~/workspace` as it is, the home folders, credentials, Claude Code history and
-macOS settings, and restores them on the new Mac. Details and the manual steps:
+macOS settings, restores them on the new Mac and verifies nothing is missing.
+Before wiping the old Mac, `migrate.sh --final-check` lists what's still only
+there. Details, the manual steps and running it with a Claude session per Mac:
 [`docs/new-machine.md`](docs/new-machine.md).
 
 Clone to `~/workspace/dotfiles`: the symlinks, iTerm2 and the git identity rules
@@ -34,7 +36,9 @@ point there.
 ```
 
 Read-only checks: Homebrew, links, macOS settings, SSH and GitHub accounts, git
-identities, languages. Exits 1 if anything fails.
+identities, languages; and warnings for loose ends (credentials others can
+read, migration access still open, secrets in iCloud folders, packages not in
+the Brewfile). Exits 1 if anything fails; warnings don't.
 
 ## Layout
 
@@ -51,7 +55,9 @@ identities, languages. Exits 1 if anything fails.
 | `migrate-dates.py` | keeps Finder's "Date Added" and creation dates across a copy (e.g. Downloads) |
 | `ssh/` | `~/.ssh/config` and the public keys (private keys never) |
 | `homebrew/check-brewfile.sh` | is every Brewfile entry still available? Runs weekly as a GitHub Action |
-| `osx/install.sh`, `osx/dock.sh` | macOS settings and Dock layout |
+| `osx/settings/` | snapshot of the Mac's preferences (Dock, Finder, trackpad, keyboard...), applied by `osx/install.sh` |
+| `osx/install.sh`, `osx/dock.sh` | macOS settings the snapshot can't hold, and the Dock layout |
+| `tests/migrate.sh` | migration tests over SSH to this Mac with fake homes; CI runs them with shellcheck |
 | `iterm2/` | iTerm2 loads its settings from here and saves changes back |
 
 ## Secrets: `~/.zshrc.secrets`
