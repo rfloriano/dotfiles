@@ -7,7 +7,10 @@
 #   git clone https://github.com/rfloriano/dotfiles.git ~/workspace/dotfiles
 #   ~/workspace/dotfiles/bootstrap.sh
 #
-# Safe to run again: every step skips what's already done.
+# It first asks whether this is a fresh setup or a move from another Mac; when
+# moving, it turns on Remote Login, shows this Mac's addresses and waits while
+# migrate.sh runs on the old Mac. Safe to run again: every step skips what's
+# already done.
 
 cd "$(dirname "$0")" || exit 1
 DOTFILES=$(pwd -P)
@@ -21,6 +24,15 @@ if [ ! -t 0 ]; then
   echo "Run bootstrap.sh in Terminal: it needs your password and a few confirmations."
   exit 1
 fi
+
+step "Fresh setup, or moving from another Mac?"
+sh ./migrate/addresses.sh
+echo "  1. Set this Mac up fresh"
+echo "  2. Move from another Mac: after the setup, the old Mac sends everything (migrate.sh)"
+printf '  1 or 2? [1] '
+read -r MODE </dev/tty
+[ "$MODE" = 2 ] && MODE=move || MODE=fresh
+[ "$MODE" = move ] && echo "  Connect the Macs with a Thunderbolt cable now, if you have one: it's the fastest link."
 
 step "Your password, once (kept valid until bootstrap finishes)"
 sudo -v || exit 1
@@ -68,20 +80,24 @@ step "Brewfile and every */install.sh"
 step "Dock"
 sh osx/dock.sh
 
-step "Moving from another Mac?"
-printf '  Turn on Remote Login, so the old Mac can send everything with migrate.sh? [y/N] '
-read -r answer </dev/tty
-case $answer in
-  [yY]*)
-    sudo systemsetup -f -setremotelogin on >/dev/null 2>&1 &&
-      echo "  Remote Login on (only while migrating: migrate.sh --cleanup reminds you to turn it off)" ||
-      echo "  Couldn't: System Settings › General › Sharing › Remote Login"
-    echo "  This Mac's addresses: Thunderbolt $(ipconfig getifaddr bridge0 2>/dev/null || echo '(no cable)')," \
-         "network $(ipconfig getifaddr en0 2>/dev/null || echo -)$(for i in en1 en2 en3 en4 en5 en6 en7 en8; do a=$(ipconfig getifaddr $i 2>/dev/null) && printf ', %s %s' $i "$a"; done)"
-    echo "  On the old Mac: git -C ~/workspace/dotfiles pull && ~/workspace/dotfiles/migrate.sh"
-    pause "Run migrate.sh on the old Mac; continue here when it's done."
-    ;;
-esac
+if [ "$MODE" = move ]; then
+  step "Moving from the old Mac"
+  sudo systemsetup -f -setremotelogin on >/dev/null 2>&1 && echo "  Remote Login on (migrate.sh --cleanup reminds you to turn it off after)" ||
+    { echo "  Turn on Remote Login: System Settings › General › Sharing"; open "x-apple.systempreferences:com.apple.Sharing-Settings.extension"; }
+  sh ./migrate/addresses.sh
+  echo "  On the old Mac, in Terminal:"
+  echo "      git -C ~/workspace/dotfiles pull && ~/workspace/dotfiles/migrate.sh"
+  echo "  It finds this Mac by name and picks the fastest link (Thunderbolt cable, then Ethernet,"
+  echo "  then Wi-Fi): confirm the name and the address match the ones above."
+  marker=$(mktemp)
+  echo "  Waiting for the migration: this continues by itself when it's done (or press Enter)."
+  while :; do
+    [ "$HOME/Migration/report.txt" -nt "$marker" ] && { echo "  Migration done."; break; }
+    read -r -t 15 _ </dev/tty && break
+  done
+  rm -f "$marker"
+  [ -f "$HOME/Migration/report.txt" ] && echo "  Read ~/Migration/report.txt (what wasn't copied) and ~/Migration/unpushed.txt."
+fi
 
 step "Things only you can do"
 cat <<'EOF'

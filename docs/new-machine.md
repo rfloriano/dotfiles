@@ -12,14 +12,14 @@ Goal: the new Mac works like the old one. `bootstrap.sh` sets up the new Mac fro
 
 ## The run, in order
 
-1. **New Mac:** bootstrap (B.1). Say yes when it offers to turn on Remote Login; it shows this Mac's addresses.
+1. **New Mac:** bootstrap (B.1). At its first question choose **2, move from another Mac**. It shows this Mac's name and addresses (Thunderbolt cable, Ethernet, Wi-Fi), sets everything up, turns on Remote Login, shows the addresses again and waits for the migration, continuing by itself when it's done.
 2. **Old Mac, before the copy:**
    - Browser sync on (Brave Sync, Chrome Sync): a copied Chromium profile loses its extensions. If a Chrome profile isn't synced, export its passwords (Password Manager › Settings › Export) and import them on the new Mac.
    - WireGuard: Manage Tunnels › ⋯ › Export Tunnels to Zip, into `~/Migration` (not the Desktop: it may sync to iCloud).
    - Quit Claude Code, Brave and Chrome. Give Terminal Full Disk Access (browser sessions, Safari).
    - `git -C ~/workspace/dotfiles pull && brew install rsync` (the new Mac has both from bootstrap).
 3. **Connect the Macs** with a Thunderbolt or USB4 cable, both on power (a plain USB-C charging cable doesn't link two Macs). Or use the network; then give the new Mac's wired address if it has one.
-4. **Old Mac:** `~/workspace/dotfiles/migrate.sh` (A.1). It asks cable or network, confirms the new Mac's host key, asks for the new Mac's password once, shows what it will copy, copies everything and restores it on the new Mac.
+4. **Old Mac:** `~/workspace/dotfiles/migrate.sh` (A.1). It lists the Macs with Remote Login on (the one on the Thunderbolt cable first): confirm the name bootstrap showed. It confirms the new Mac's host key and asks its password once, then picks the fastest link, Thunderbolt cable, then the new Mac's Ethernet, then Wi-Fi, and asks you to confirm the address matches bootstrap's. It shows what it will copy, copies everything and restores it on the new Mac. `migrate.sh --check` does everything up to the link and stops.
 5. **New Mac:** read `~/Migration/report.txt` (what wasn't copied; apps and settings to add to the dotfiles) and `~/Migration/unpushed.txt`. Do B.2–B.6. If Claude Code or a browser was open there during the restore, quit it and run the command the script printed.
 6. **New Mac:** `doctor.sh`, then log out or restart (keyboard, trackpad and some Finder settings apply at login).
 7. **When the user says so:** on the old Mac `migrate.sh --cleanup` (removes the key on both Macs), and Remote Login off on the new Mac.
