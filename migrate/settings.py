@@ -40,6 +40,11 @@ def read_domain(host, domain):
         return {}
 
 
+# Bookkeeping macOS writes into these domains, not settings: never carried.
+ALWAYS_SKIP = ["*analytics*", "*Analytics*", "LastHeartbeat*", "LastPeriodic*", "last-selection*",
+               "last-analytics-stamp", "*LastShown*", "NSWindow Frame*"]
+
+
 def matches(key, patterns):
     return any(fnmatch.fnmatchcase(key, p) for p in patterns)
 
@@ -54,7 +59,7 @@ def export(settings_path, outdir):
         values = read_domain(host, domain)
         if only:
             values = {k: v for k, v in values.items() if matches(k, only)}
-        values = {k: v for k, v in values.items() if not matches(k, skip)}
+        values = {k: v for k, v in values.items() if not matches(k, skip + ALWAYS_SKIP)}
         if values:
             with open(os.path.join(outdir, filename(host, domain)), "wb") as f:
                 plistlib.dump(values, f, fmt=plistlib.FMT_BINARY)

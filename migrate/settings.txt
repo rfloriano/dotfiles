@@ -4,11 +4,12 @@
 # One domain per line, optionally followed by key filters:
 #   +key   carry only these keys        -key   leave these keys out
 # A trailing * matches a prefix. "-currentHost" before the domain reads the
-# per-host preferences.
+# per-host preferences. Keys that are bookkeeping, not settings (analytics
+# stamps, heartbeats, last selections) are always left out: see settings.py.
 
 com.apple.screencapture
 com.apple.dock -persistent-apps -persistent-others -recent-apps -mod-count -trash-full -lastShowIndicatorTime -region -loc
-com.apple.finder -FXICloudDrive* -FXRecentFolders -GoToField* -NSWindow* -FXDesktopVolumePositions -FXConnectToLastURL -RecentMoveAndCopyDestinations -FXSidebarUpgraded* -LastTrashState
+com.apple.finder -FXICloudDrive* -FXDetached* -FXRecentFolders -GoToField* -NSWindow* -FXDesktopVolumePositions -FXConnectToLastURL -RecentMoveAndCopyDestinations -FXSidebarUpgraded* -LastTrashState
 com.apple.AppleMultitouchTrackpad
 com.apple.driver.AppleBluetoothMultitouch.trackpad
 com.apple.AppleMultitouchMouse
