@@ -16,6 +16,7 @@ fail() { printf '  \033[31mFAIL\033[0m  %-28s %s\n' "$1" "$2"; fails=$((fails + 
 warn() { printf '  \033[33mwarn\033[0m  %-28s %s\n' "$1" "$2"; warns=$((warns + 1)); }
 check() { # name, command that prints a value, expected-value test (shell pattern)
   value=$(sh -c "$2" 2>&1 | head -1)
+  # shellcheck disable=SC2254  # the expected value is a pattern on purpose
   case $value in $3) pass "$1" "$value" ;; *) fail "$1" "${value:-(nothing)} — expected $3" ;; esac
 }
 
@@ -25,8 +26,10 @@ check "Brewfile installed" "brew bundle check --no-upgrade --file=$DOTFILES/Brew
 
 echo "Shell and links"
 for f in .zshrc .zshrc.bkp .gitconfig .gitignore_global .claude/settings.json .ssh/config; do
+  # shellcheck disable=SC2088  # a label
   check "~/$f" "readlink $HOME/$f || echo 'not a link'" "$DOTFILES/*"
 done
+# shellcheck disable=SC2088  # a label
 check "~/.zshrc.secrets mode" "stat -f %Lp $HOME/.zshrc.secrets" "600"
 check "zsh starts cleanly" "out=\$(env -u TERM_PROGRAM zsh -i -c exit 2>&1); [ -z \"\$out\" ] && echo clean || echo \"\$out\"" "clean"
 check "login shell" "dscl . -read ~ UserShell | awk '{print \$2}'" "/bin/zsh"

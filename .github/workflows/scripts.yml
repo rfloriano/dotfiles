@@ -1,0 +1,46 @@
+# On every push: lint the scripts, then run the migration tests
+# (tests/migrate.sh: settings merge, Finder dates, and a whole migration over
+# SSH to the runner itself, between two fake homes).
+name: Scripts
+
+on:
+  push:
+    paths: ["**.sh", "**.py", "migrate/**", "osx/settings/**", tests/**, .github/workflows/scripts.yml]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax, with each script's own shell
+        run: |
+          rc=0
+          for f in $(git ls-files '*.sh') tests/migrate.sh; do
+            case $(head -1 "$f") in *bash*) sh=bash ;; *) sh=sh ;; esac
+            $sh -n "$f" || { echo "::error file=$f::syntax error ($sh -n)"; rc=1; }
+          done
+          python3 -m py_compile $(git ls-files '*.py') || rc=1
+          for p in osx/settings/*.plist; do python3 -c "import plistlib,sys; plistlib.load(open(sys.argv[1],'rb'))" "$p" || rc=1; done
+          exit $rc
+      - name: shellcheck
+        run: shellcheck -S warning $(git ls-files '*.sh') tests/migrate.sh
+
+  migration:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools the migration uses
+        run: brew install rsync jq
+      - name: Remote Login, for the SSH test
+        run: |
+          sudo launchctl enable system/com.openssh.sshd
+          sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>/dev/null || true
+          for i in 1 2 3 4 5; do nc -z localhost 22 && break; sleep 2; done
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+      - name: tests/migrate.sh
+        run: tests/migrate.sh

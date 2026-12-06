@@ -93,6 +93,7 @@ if [ "$MODE" = move ]; then
   echo "  Waiting for the migration: this continues by itself when it's done (or press Enter)."
   while :; do
     [ "$HOME/Migration/report.txt" -nt "$marker" ] && { echo "  Migration done."; break; }
+    # shellcheck disable=SC3045  # macOS's sh is bash: read -t works
     read -r -t 15 _ </dev/tty && break
   done
   rm -f "$marker"
