@@ -57,6 +57,23 @@ on_new() { # run a shell command on the new Mac, in its home
   ssh_to "export HOME=$(q "$RH")${PASS_ENV:-}; cd \"\$HOME\" && $1" </dev/null
 }
 
+# The Mac at the other end of the Thunderbolt cable: browse Bonjour for SSH
+# (Remote Login) on bridge0, skip this Mac, resolve the other one's 169.254
+# address. Prints "name|address", or nothing.
+dns_sd() { t=$(mktemp); dns-sd "$@" > "$t" 2>&1 & p=$!; sleep 3; kill $p 2>/dev/null; wait $p 2>/dev/null; cat "$t"; rm -f "$t"; }
+find_cable_peer() {
+  idx=$(/usr/bin/python3 -I -c "import socket; print(socket.if_nametoindex('bridge0'))" 2>/dev/null) || return
+  self=$(scutil --get ComputerName)
+  dns_sd -B _ssh._tcp local | awk -v i="$idx" '$2=="Add" && $4==i { $1=$2=$3=$4=$5=$6=""; sub(/^ +/,""); print }' | sort -u |
+  while IFS= read -r name; do
+    [ "$name" = "$self" ] && continue
+    h=$(dns_sd -L "$name" _ssh._tcp local | sed -n 's/.*can be reached at \([^:]*\):.*/\1/p' | head -1)
+    [ -n "$h" ] || continue
+    a=$(dns_sd -G v4 "${h%.}" | awk -v i="$idx" '$2=="Add" && $4==i && $6 ~ /^169\.254\./ {print $6; exit}')
+    [ -n "$a" ] && { echo "$name|$a"; break; }
+  done
+}
+
 # ---------------------------------------------------------------------------
 if [ "${1:-}" = --cleanup ]; then
   [ -f "$STATE/target" ] || die "No migration target recorded in $STATE/target."
@@ -88,8 +105,11 @@ else
   if [ "$how" = 1 ]; then
     bip=$(ipconfig getifaddr bridge0 2>/dev/null)
     [ -n "$bip" ] || die "No Thunderbolt Bridge address here: connect the cable (Thunderbolt or USB4, not a charging cable), both Macs on, and run again."
-    ping -c 2 -t 2 169.254.255.255 >/dev/null 2>&1      # fills the ARP table with the peer
-    peer=$(arp -a -i bridge0 2>/dev/null | sed -n 's/.*(\(169\.254\.[0-9.]*\)).*/\1/p' | grep -vxF "$bip" | head -1)
+    echo "  Looking for the new Mac on the cable (it advertises SSH once Remote Login is on)..."
+    found=$(find_cable_peer); peer=${found#*|}
+    [ -n "$found" ] && echo "  Found ${found%|*} at $peer"
+    # Fallback: a Mac this one has already talked to over the cable.
+    [ -n "$peer" ] || peer=$(arp -a -i bridge0 2>/dev/null | sed -n 's/.*(\(169\.254\.[0-9.]*\)).*/\1/p' | grep -vxF "$bip" | head -1)
     host=$(ask "  New Mac's Thunderbolt Bridge address (on it: ipconfig getifaddr bridge0)" "$peer")
   else
     host=$(ask "  New Mac's name or address (on it: ipconfig getifaddr en0, or the Ethernet port)" "")
