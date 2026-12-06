@@ -28,3 +28,8 @@ Host *
   IdentityAgent ~/.ssh/proton-pass-agent.sock
   AddKeysToAgent yes
   UseKeychain yes
+
+# A clear hint instead of a bare "Permission denied (publickey)" when the
+# Proton Pass agent isn't serving keys and the key file is missing too.
+Match originalhost github-rfloriano exec "sh ~/workspace/dotfiles/ssh/agent-hint.sh ~/.ssh/id_ed25519_rfloriano"
+Match originalhost github.com exec "sh ~/workspace/dotfiles/ssh/agent-hint.sh ~/.ssh/id_rsilva_wavelo"

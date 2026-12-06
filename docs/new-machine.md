@@ -50,7 +50,7 @@ The key files from the bundle are the fallback: when the agent isn't running, ss
 ```sh
 pass-cli item create ssh-key import --from-private-key ~/.ssh/<key> --title <key> --password --vault-name Personal
 ```
-Compare fingerprints afterwards (`pass-cli ssh-agent debug --vault-name Personal` against `ssh-keygen -lf ~/.ssh/<key>.pub`): they must match.
+Compare fingerprints afterwards (`pass-cli ssh-agent debug --vault-name Personal` against `ssh-keygen -lf ~/.ssh/<key>.pub`): they must match. Without the key files, a signed-out `pass-cli` means no SSH; `ssh/agent-hint.sh` (run by `ssh/config`) then prints "Proton Pass SSH agent isn't serving keys ... Run: pass-cli login" above GitHub's "Permission denied (publickey)".
 
 | Key | Used for |
 |---|---|
