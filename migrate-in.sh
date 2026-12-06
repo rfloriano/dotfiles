@@ -1,296 +1,165 @@
 #!/bin/bash
 #
-# Run on the NEW Mac, in Terminal, to restore the bundle migrate-out.sh made
-# (AirDropped to ~/Downloads, or in iCloud Drive). bootstrap.sh offers to run it:
+# The new Mac's half of migrate.sh, which runs it over SSH:
 #
-#   ~/workspace/dotfiles/migrate-in.sh [bundle.tgz.enc]
+#   ~/workspace/dotfiles/migrate-in.sh --staging ~/.migration-staging
 #
-# Restores only what's missing here; nothing that exists is overwritten:
-# credential files and SSH keys, Claude Code history (merged), browser
-# sessions, the WireGuard export; then offers to clone the repos.
-# Quit Claude Code, Brave and Chrome first.
+# migrate.sh copies ~/workspace and the home folders straight into place; what
+# needs merging arrives in the staging folder, and this script:
+#   - merges Claude Code history and settings, shell histories, known_hosts
+#   - restores browser sessions (open tabs) when the browser has none yet
+#   - applies the macOS settings (migrate/settings.txt) and Finder's dates
+#   - makes credential files private
+#   - applies the git identity rules to the copied repos and lists their
+#     unpushed work in ~/Migration/unpushed.txt; the report goes to
+#     ~/Migration/report.txt
+# Parts that need an app closed (Claude Code, a browser) are skipped while it
+# runs; run this again later to finish them. Nothing here asks questions.
 
 set -u
 DOTFILES=$(cd "$(dirname "$0")" && pwd -P)
-SRC_DIR=${MIGRATION_DIR:-"$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles-migration"}
+WORKSPACE=${WORKSPACE:-$HOME/workspace}
 export PATH="/opt/homebrew/bin:$PATH"
-STAGE=$(mktemp -d)
-trap 'rm -rf "$STAGE"' EXIT
+[ "${1:-}" = --staging ] && [ -n "${2:-}" ] || { sed -n '3,6p' "$0"; exit 1; }
+cd "$HOME" || exit 1
+B=$(cd "$2" && pwd -P) || exit 1
+H="$B/home"
+OUT="$HOME/Migration"; mkdir -p "$OUT" && chmod 700 "$OUT"
+pending=0
 
 step() { printf '\n\033[1m› %s\033[0m\n' "$1"; }
 running() { [ -z "${MIGRATE_IGNORE_RUNNING:-}" ] && pgrep -xq "$1"; }
 
-# Drop a repo's own outdated email when the gitconfig rules give it one.
+# Apply the gitconfig identity rules: drop a repo's own email when a rule gives one.
 use_rule_identity() {
   local_email=$(git -C "$1" config --local user.email) || return 0
-  git -C "$1" config --local --unset user.email; name=$(git -C "$1" config --local user.name)
-  git -C "$1" config --local --unset user.name 2>/dev/null
+  name=$(git -C "$1" config --local user.name)
+  git -C "$1" config --local --unset user.email; git -C "$1" config --local --unset user.name 2>/dev/null
   if [ -z "$(git -C "$1" config user.email)" ]; then   # no rule matches: keep the repo's own
     git -C "$1" config --local user.email "$local_email"
     [ -n "$name" ] && git -C "$1" config --local user.name "$name"
   fi
 }
 
-# A repo's changed files, leaving out repos nested inside it (those are restored on their own).
-own_changes() {
-  # With --untracked-files=all git lists files one by one; a folder shows up
-  # only when it's a nested repo, and those are skipped.
-  git -C "$1" status --porcelain --untracked-files=all 2>/dev/null | while IFS= read -r line; do
-    f=${line:3}; f=${f%/}
-    [ -e "$1/$f/.git" ] || echo "$line"
-  done
-}
-
-# After migrate-repos-out.sh copied repos here with rsync: apply the identity
-# rules and summarize their unpushed work.
-if [ "${1:-}" = --after-rsync ]; then
-  WORKSPACE=${WORKSPACE:-$HOME/workspace}
-  list="$WORKSPACE/.migration-rsynced.txt"
-  [ -s "$list" ] || { echo "Nothing copied by rsync yet ($list is missing)."; exit 0; }
-  step "Repos copied by rsync ($(sort -u "$list" | grep -c .))"
-  sort -u "$list" | while IFS= read -r rel; do
-    r="$WORKSPACE/$rel"
-    if [ -e "$r/.migration-incomplete" ]; then echo "  $rel: copy unfinished: run migrate-repos-out.sh again"; continue; fi
-    [ -d "$r/.git" ] || { echo "  $rel: missing"; continue; }
-    use_rule_identity "$r"
-  done
-  sort -u "$list" | while IFS= read -r rel; do
-    [ -d "$WORKSPACE/$rel/.git" ] && sh "$DOTFILES/git/unpushed-summary.sh" "$WORKSPACE/$rel"
-  done | grep -B1 -E '^   ' | grep -v '^--$' | tee "$HOME/Downloads/repos-unpushed.txt"
-  echo "(repos with nothing unpushed aren't listed; saved to ~/Downloads/repos-unpushed.txt)"
-  mv "$list" "$list.done-$(date +%Y%m%d%H%M)"
-  exit 0
-fi
-
-ask_passphrase() {
-  if [ -z "${MIGRATION_PASSPHRASE:-}" ] && [ -n "${MIGRATION_PASSPHRASE_FILE:-}" ]; then
-    MIGRATION_PASSPHRASE=$(cat "$MIGRATION_PASSPHRASE_FILE") || exit 1
-  fi
-  if [ -z "${MIGRATION_PASSPHRASE:-}" ]; then
-    [ -t 0 ] || { echo "  No terminal to ask for the passphrase: set MIGRATION_PASSPHRASE_FILE."; exit 1; }
-    printf '  Passphrase (from Proton Pass): '; read -rs MIGRATION_PASSPHRASE; echo
-  fi
-  export MIGRATION_PASSPHRASE
-}
-
-# Repo parts from migrate-repos-out.sh (repos-*-partNN.tgz.enc): restore each in turn.
-if [ $# -eq 0 ]; then
-  for ph in "$SRC_DIR"/.repos-*.icloud; do [ -e "$ph" ] && brctl download "$ph" 2>/dev/null; done
-  parts=$(ls "$HOME"/Downloads/repos-*.tgz.enc "$SRC_DIR"/repos-*.tgz.enc 2>/dev/null | sort)
-  if [ -n "$parts" ]; then
-    step "Repo parts ($(echo "$parts" | wc -l | tr -d ' '))"
-    echo "$parts" | sed 's/^/  /'
-    ask_passphrase
-    failed=0
-    while IFS= read -r part; do "$0" "$part" || failed=$((failed + 1)); done <<PARTS
-$parts
-PARTS
-    [ "$failed" -eq 0 ] && echo "All parts restored. Delete them (here and on the old Mac) when everything looks right." ||
-      echo "$failed part(s) failed: see above."
-    exit "$failed"
-  fi
-fi
-
 # ---------------------------------------------------------------------------
-step "Finding the bundle"
-bundle=${1:-}
-# AirDrop puts it in ~/Downloads: that's faster than iCloud, so look there first.
-[ -z "$bundle" ] && bundle=$(ls -t "$HOME"/Downloads/migration-*.tgz.enc 2>/dev/null | head -1)
-if [ -z "$bundle" ]; then
-  # iCloud may hold only a placeholder (.name.icloud) until the file is downloaded.
-  for ph in "$SRC_DIR"/.migration-*.icloud; do
-    [ -e "$ph" ] && brctl download "$ph" 2>/dev/null
-  done
-  for _ in $(seq 1 60); do
-    bundle=$(ls -t "$SRC_DIR"/migration-*.tgz.enc 2>/dev/null | head -1)
-    [ -n "$bundle" ] && break
-    ls "$SRC_DIR"/.migration-*.icloud >/dev/null 2>&1 || break
-    sleep 5   # still downloading from iCloud
-  done
-fi
-[ -n "$bundle" ] && [ -f "$bundle" ] || {
-  echo "  No bundle in ~/Downloads or $SRC_DIR. AirDrop it, sign in to iCloud, or pass the file: migrate-in.sh <bundle>"; exit 1; }
-echo "  $bundle"
-
-step "Decrypting"
-ask_passphrase
-/usr/bin/openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:MIGRATION_PASSPHRASE \
-  -in "$bundle" | tar -xzf - -C "$STAGE" || { echo "  Wrong passphrase, or the file is damaged."; exit 1; }
-B=$STAGE
-KIND=$(cat "$B/bundle-kind" 2>/dev/null || echo full)   # full (migrate-out.sh) or repos (migrate-repos-out.sh)
-
-restore() { # path relative to ~: copy it over only if it isn't here yet
-  [ -e "$B/$1" ] || return 0
-  if [ -e "$HOME/$1" ]; then
-    if [ -d "$HOME/$1" ]; then echo "  ~/$1 is already here: kept"
-    elif ! cmp -s "$B/$1" "$HOME/$1"; then echo "  kept this Mac's ~/$1 (differs from the old Mac's)"; fi
-    return 0
+step "Shell histories and known_hosts"
+for f in "$H"/.*_history "$H"/.lesshst; do
+  [ -f "$f" ] || continue
+  n=${f##*/}
+  if [ -f "$HOME/$n" ]; then
+    cat "$f" "$HOME/$n" | awk '!seen[$0]++' > "$HOME/$n.merged" && mv "$HOME/$n.merged" "$HOME/$n"   # old first; a rerun adds nothing
+  else
+    mv "$f" "$HOME/$n"
   fi
-  mkdir -p "$(dirname "$HOME/$1")"
-  cp -Rp "$B/$1" "$HOME/$1" && echo "  ~/$1"
-}
-
-if [ "$KIND" = full ]; then
-# ---------------------------------------------------------------------------
-step "Credentials"
-for p in .zshrc.secrets .aws .aws-personal .netrc .pgpass .npmrc; do restore "$p"; done
-for f in .zshrc.secrets .netrc .pgpass .npmrc; do [ -f "$HOME/$f" ] && chmod 600 "$HOME/$f"; done
-for d in .aws .aws-personal; do [ -d "$HOME/$d" ] && chmod -R go-rwx "$HOME/$d"; done
-
-step "SSH keys"
-mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
-for k in "$B"/.ssh/*; do
-  [ -e "$k" ] || continue
-  restore ".ssh/${k##*/}"
-  case ${k##*/} in known_hosts) ;; *) chmod 600 "$HOME/.ssh/${k##*/}" ;; esac
+  chmod 600 "$HOME/$n"; rm -f "$f"; echo "  ~/$n"
 done
-gh_keys=()
-for k in id_ed25519_rfloriano id_rsilva_wavelo; do [ -f "$HOME/.ssh/$k" ] && gh_keys+=("$HOME/.ssh/$k"); done
-if [ ${#gh_keys[@]} -gt 0 ] && [ -t 0 ]; then
-  echo "  Storing the GitHub keys' passphrases in the keychain (asks for each once):"
-  ssh-add --apple-use-keychain "${gh_keys[@]}"
+if [ -f "$H/.ssh/known_hosts" ]; then
+  mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+  cat "$HOME/.ssh/known_hosts" "$H/.ssh/known_hosts" 2>/dev/null | awk '!seen[$0]++' > "$HOME/.ssh/known_hosts.merged" &&
+    mv "$HOME/.ssh/known_hosts.merged" "$HOME/.ssh/known_hosts" && chmod 600 "$HOME/.ssh/known_hosts"
+  rm -f "$H/.ssh/known_hosts"; echo "  ~/.ssh/known_hosts"
 fi
 
 # ---------------------------------------------------------------------------
 step "Claude Code history"
-if [ ! -d "$B/.claude" ]; then
-  echo "  none in the bundle"
+merge_claude() { # staged dir, target dir: add what's missing, merge the prompt history
+  src=$1 dst=$2
+  if [ ! -e "$dst" ]; then mv "$src" "$dst"; return; fi
+  rsync -a --ignore-existing --exclude 'settings.json' --exclude 'history.jsonl' "$src/" "$dst/"
+  if [ -f "$src/history.jsonl" ]; then
+    cat "$src/history.jsonl" "$dst/history.jsonl" 2>/dev/null | awk '!seen[$0]++' > "$dst/history.jsonl.new" &&
+      chmod 600 "$dst/history.jsonl.new" && mv "$dst/history.jsonl.new" "$dst/history.jsonl"
+  fi
+  rm -rf "$src"
+}
+if [ ! -e "$H/.claude" ] && [ ! -e "$H/.claude-work" ] && [ ! -e "$H/.claude.json" ]; then
+  echo "  nothing staged"
 elif running claude; then
-  echo "  Claude Code is running: quit every session and run migrate-in.sh again for this part."
+  echo "  Claude Code is running here: quit every session, then run: $0 --staging $B"
+  pending=1
 else
-  # Work profile: all of it on a fresh Mac; otherwise add only what's missing.
-  if [ -d "$B/.claude-work" ]; then
-    if [ -e "$HOME/.claude-work" ]; then
-      rsync -a --ignore-existing --exclude 'sessions/' --exclude 'history.jsonl' "$B/.claude-work/" "$HOME/.claude-work/"
-      if [ -f "$B/.claude-work/history.jsonl" ]; then
-        cat "$B/.claude-work/history.jsonl" "$HOME/.claude-work/history.jsonl" 2>/dev/null | awk '!seen[$0]++' \
-          > "$HOME/.claude-work/history.jsonl.new" && chmod 600 "$HOME/.claude-work/history.jsonl.new" &&
-          mv "$HOME/.claude-work/history.jsonl.new" "$HOME/.claude-work/history.jsonl"
-      fi
-      echo "  ~/.claude-work: added what was missing"
-    else
-      restore .claude-work
-    fi
-  fi
-  mkdir -p "$HOME/.claude"
-  # Conversations, memory, skills, plugins: add what's missing. settings.json is tracked in the repo.
-  rsync -a --ignore-existing --exclude 'sessions/' --exclude 'settings.json' --exclude 'history.jsonl' \
-    "$B/.claude/" "$HOME/.claude/"
-  if [ -f "$B/.claude/history.jsonl" ]; then
-    cat "$B/.claude/history.jsonl" "$HOME/.claude/history.jsonl" 2>/dev/null | awk '!seen[$0]++' \
-      > "$HOME/.claude/history.jsonl.new" && chmod 600 "$HOME/.claude/history.jsonl.new" &&
-      mv "$HOME/.claude/history.jsonl.new" "$HOME/.claude/history.jsonl"
-  fi
-  [ -f "$B/.claude/plugins/known_marketplaces.json" ] &&
-    cp "$B/.claude/plugins/known_marketplaces.json" "$HOME/.claude/plugins/known_marketplaces.json"
-  if [ -f "$B/.claude.json" ]; then
-    if [ -f "$HOME/.claude.json" ]; then
+  [ -d "$H/.claude" ] && merge_claude "$H/.claude" "$HOME/.claude" && echo "  ~/.claude"
+  [ -d "$H/.claude-work" ] && merge_claude "$H/.claude-work" "$HOME/.claude-work" && echo "  ~/.claude-work"
+  if [ -f "$H/.claude.json" ]; then
+    if [ -f "$HOME/.claude.json" ]; then        # add the old MCP servers and project settings
       jq -s '.[1] + {mcpServers: ((.[0].mcpServers // {}) + (.[1].mcpServers // {})),
                      projects:   ((.[0].projects   // {}) + (.[1].projects   // {}))}' \
-        "$B/.claude.json" "$HOME/.claude.json" > "$HOME/.claude.json.new" &&
+        "$H/.claude.json" "$HOME/.claude.json" > "$HOME/.claude.json.new" &&
         chmod 600 "$HOME/.claude.json.new" && mv "$HOME/.claude.json.new" "$HOME/.claude.json"
+      rm -f "$H/.claude.json"
     else
-      cp -p "$B/.claude.json" "$HOME/.claude.json"
+      mv "$H/.claude.json" "$HOME/.claude.json"
     fi
+    echo "  ~/.claude.json"
   fi
-  echo "  $(find "$HOME/.claude/projects" -name '*.jsonl' 2>/dev/null | wc -l | tr -d ' ') conversations in ~/.claude"
 fi
 
 # ---------------------------------------------------------------------------
 step "Browser sessions (open windows and tabs)"
 for pair in "Brave Browser:BraveSoftware/Brave-Browser" "Google Chrome:Google/Chrome"; do
   app=${pair%%:*} dir="Library/Application Support/${pair#*:}"
-  [ -d "$B/$dir" ] || continue
-  if running "$app"; then echo "  $app is running: quit it and run migrate-in.sh again for this part."; continue; fi
-  for s in "$B/$dir"/*/Sessions; do
+  [ -d "$H/$dir" ] || continue
+  if running "$app"; then echo "  $app is running: quit it, then run: $0 --staging $B"; pending=1; continue; fi
+  for s in "$H/$dir"/*/Sessions; do
+    [ -d "$s" ] || continue
     profile=$(basename "$(dirname "$s")")
     target="$HOME/$dir/$profile/Sessions"
-    if [ -d "$target" ]; then
-      # This Mac already has open tabs there: replace them only if asked to.
-      answer=n
-      if [ -t 0 ]; then
-        printf '  %s (%s) already has its own open tabs here. Replace them with the old Mac'"'"'s? [y/N] ' "$app" "$profile"
-        read -r answer
-      fi
-      case $answer in [yY]*) ;; *) echo "  $app: $profile kept as is"; continue ;; esac
-      mv "$target" "$target.before-migration"
+    if [ -d "$target" ] && [ -z "${MIGRATION_REPLACE_TABS:-}" ]; then
+      echo "  $app ($profile): has its own open tabs here, kept (MIGRATION_REPLACE_TABS=1 replaces them)"
+    else
+      [ -d "$target" ] && mv "$target" "$target.before-migration"
+      mkdir -p "$(dirname "$target")" && cp -Rp "$s" "$target" && echo "  $app: $profile"
     fi
-    mkdir -p "$(dirname "$target")" && cp -Rp "$s" "$target" && echo "  $app: $profile"
+    rm -rf "$s"
   done
 done
-echo "  If tabs don't reopen: Settings › On startup › Continue where you left off, then restart the browser."
 
 # ---------------------------------------------------------------------------
-step "WireGuard"
-for z in "$B"/Migration/*.zip "$B"/Desktop/*.zip "$B"/Downloads/*.zip; do
-  [ -e "$z" ] || continue
-  cp "$z" "$HOME/Downloads/" && echo "  ~/Downloads/${z##*/}: in WireGuard, Import Tunnel(s) from File, then delete the zip"
+step "macOS settings"
+if [ -d "$B/settings" ] && [ -z "${MIGRATION_SKIP_SETTINGS:-}" ]; then
+  /usr/bin/python3 -I "$DOTFILES/migrate/settings.py" apply "$B/settings"
+  mkdir -p "$HOME/Desktop/Screenshots" 2>/dev/null
+  killall Dock Finder SystemUIServer 2>/dev/null
+  rm -rf "$B/settings"
+fi
+
+step "Finder dates (Date Added, created)"
+for t in "$B"/dates/*.tsv; do
+  [ -f "$t" ] || continue
+  folder=$(basename "$t" .tsv)
+  [ -d "$HOME/$folder" ] || continue
+  printf '  %-20s ' "$folder"
+  /usr/bin/python3 -I "$DOTFILES/migrate-dates.py" apply "$HOME/$folder" "$t" 2>/dev/null && rm -f "$t"
 done
 
-fi   # end of the full bundle's private files
+step "Credentials: private to you"
+for p in .zshrc.secrets .aws .aws-personal .netrc .pgpass .npmrc .pypirc .gnupg .kube .serpro .cisco .anyconnect .vpn \
+         .config .codex .gemini .okfgo .notebooklm .openclaw .hermes .nanit-data .simple-clinic.yml .nomad .ssh; do
+  [ -e "$HOME/$p" ] && chmod -R go-rwx "$HOME/$p"
+done
+echo "  done"
+
+for z in "$H"/Migration/*.zip; do [ -f "$z" ] && mv "$z" "$OUT/" && echo "  ~/Migration/${z##*/}: WireGuard, Import Tunnel(s) from File"; done
 
 # ---------------------------------------------------------------------------
-if [ -f "$B/report.txt" ]; then
-  step "What the old Mac had that the dotfiles don't track yet"
-  cat "$B/report.txt"
-  cp "$B/report.txt" "$HOME/Downloads/migration-report.txt"
-  echo "  (saved as ~/Downloads/migration-report.txt: add what you want to the repo)"
-fi
-
-
-
-if [ -s "$B/carried-repos.txt" ]; then
-  step "Repos carried as they were (unpushed work)"
-  WORKSPACE=${WORKSPACE:-$HOME/workspace}
-  ws_rel=${WORKSPACE#"$HOME"/}
+if [ -f "$B/repos.txt" ]; then
+  step "Copied repos: identity rules, unpushed work"
+  n=0
   while IFS= read -r rel; do
-    src="$B/$ws_rel/$rel" dst="$WORKSPACE/$rel"
-    [ -d "$src/.git" ] || { echo "  $rel: not in the bundle"; continue; }
-    [ "$dst" = "$DOTFILES" ] && { echo "  $rel: this Mac's dotfiles are kept (the old Mac's changes are in the summary)"; continue; }
-    if [ -e "$dst" ] && [ "$KIND" = repos ]; then
-      echo "  $rel: already here, kept"
-      continue
-    fi
-    if [ -e "$dst" ]; then
-      # A fresh clone with nothing of its own is replaced; anything else is kept.
-      if [ -d "$dst/.git" ] && [ -z "$(own_changes "$dst")" ] &&
-         [ -z "$(git -C "$dst" log --oneline --branches --not --remotes 2>/dev/null | head -1)" ] &&
-         [ -z "$(git -C "$dst" stash list 2>/dev/null)" ]; then
-        aside="$WORKSPACE/.replaced-by-migration/$rel"
-        [ -e "$aside" ] && aside="$aside.$(date +%Y%m%d%H%M%S)"
-        mkdir -p "$(dirname "$aside")" && mv "$dst" "$aside"
-        echo "  $rel: replaced a fresh clone (kept in ${aside#"$HOME"/})"
-      else
-        echo "  $rel: kept this Mac's copy (it has its own changes); the old one is in the bundle"
-        continue
-      fi
-    fi
-    mkdir -p "$(dirname "$dst")" && mv "$src" "$dst" && use_rule_identity "$dst" && echo "$rel" >> "$B/restored.txt"
-    echo "  $rel: $(git -C "$dst" rev-parse --abbrev-ref HEAD), $(git -C "$dst" status --porcelain | wc -l | tr -d ' ') changed, $(git -C "$dst" stash list | wc -l | tr -d ' ') stashed"
-  done < <(sort "$B/carried-repos.txt")   # parents before the repos nested in them
-fi
-
-if [ -f "$B/repos.tsv" ]; then
-  step "Repos"
-  cp "$B/repos.tsv" "$HOME/Downloads/repos.tsv"
-  sh "$DOTFILES/git/clone-repos.sh" "$HOME/Downloads/repos.tsv" | grep -E '^== |skip|note|warning'
-  if [ -t 0 ]; then
-    printf '  Clone these now? Duplicates of one repo: edit ~/Downloads/repos.tsv first. [y/N] '
-    read -r answer
-    case $answer in [yY]*) sh "$DOTFILES/git/clone-repos.sh" "$HOME/Downloads/repos.tsv" --run ;; esac
-  fi
-fi
-
-touch "$B/restored.txt"
-if [ -s "$B/carried-repos.txt" ] && { [ "$KIND" = full ] || [ -s "$B/restored.txt" ]; }; then
-  step "Summary: work that isn't on any remote yet (added to ~/Downloads/$([ "$KIND" = repos ] && echo repos || echo migration)-unpushed.txt)"
-  WORKSPACE=${WORKSPACE:-$HOME/workspace}
+    [ -d "$WORKSPACE/$rel/.git" ] && use_rule_identity "$WORKSPACE/$rel" && n=$((n + 1))
+  done < "$B/repos.txt"
   while IFS= read -r rel; do
     [ -d "$WORKSPACE/$rel/.git" ] && sh "$DOTFILES/git/unpushed-summary.sh" "$WORKSPACE/$rel"
-  done < "$([ "$KIND" = repos ] && echo "$B/restored.txt" || echo "$B/carried-repos.txt")" |
-    if [ "$KIND" = repos ]; then tee -a "$HOME/Downloads/repos-unpushed.txt"; else tee "$HOME/Downloads/migration-unpushed.txt"; fi
-  echo "Push, commit or drop these as you get to them."
+  done < "$B/repos.txt" | grep -B1 -E '^   ' | grep -v '^--$' > "$OUT/unpushed.txt"
+  echo "  $n repos; $(grep -c '^== ' "$OUT/unpushed.txt") with work that isn't on a remote: ~/Migration/unpushed.txt"
+  rm -f "$B/repos.txt"
 fi
+[ -f "$B/report.txt" ] && mv "$B/report.txt" "$OUT/report.txt" && echo "  report: ~/Migration/report.txt"
 
-[ "$KIND" = repos ] ||
-  { echo; echo "Done. When everything looks right, delete the bundle (here, and on the old Mac): $bundle"; }
+# ---------------------------------------------------------------------------
+if [ "$pending" = 0 ]; then
+  rm -rf "$B"
+  step "New Mac: done"
+else
+  step "Almost done: finish the parts above, then run $0 --staging $B"
+fi

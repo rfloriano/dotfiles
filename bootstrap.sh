@@ -68,23 +68,26 @@ step "Brewfile and every */install.sh"
 step "Dock"
 sh osx/dock.sh
 
-step "Restore from the old Mac (the bundle migrate-out.sh made)"
-if ls "$HOME"/Downloads/migration-*.tgz.enc "$HOME/Library/Mobile Documents/com~apple~CloudDocs/dotfiles-migration"/*migration-* >/dev/null 2>&1; then
-  echo "  Found a bundle. Quit Brave and Chrome first; the passphrase is in Proton Pass."
-  printf '  Restore it now? [Y/n] '
-  read -r answer </dev/tty
-  case $answer in [nN]*) echo "  Later: ./migrate-in.sh" ;; *) ./migrate-in.sh ;; esac
-else
-  echo "  No bundle in ~/Downloads (AirDrop) or iCloud Drive. Moving from another Mac?"
-  echo "  Run migrate-out.sh there, AirDrop the bundle here, then run ./migrate-in.sh."
-fi
+step "Moving from another Mac?"
+printf '  Turn on Remote Login, so the old Mac can send everything with migrate.sh? [y/N] '
+read -r answer </dev/tty
+case $answer in
+  [yY]*)
+    sudo systemsetup -f -setremotelogin on >/dev/null 2>&1 &&
+      echo "  Remote Login on (only while migrating: migrate.sh --cleanup reminds you to turn it off)" ||
+      echo "  Couldn't: System Settings › General › Sharing › Remote Login"
+    echo "  This Mac's addresses: Thunderbolt $(ipconfig getifaddr bridge0 2>/dev/null || echo '(no cable)')," \
+         "network $(ipconfig getifaddr en0 2>/dev/null || echo -)$(for i in en1 en2 en3 en4 en5 en6 en7 en8; do a=$(ipconfig getifaddr $i 2>/dev/null) && printf ', %s %s' $i "$a"; done)"
+    echo "  On the old Mac: git -C ~/workspace/dotfiles pull && ~/workspace/dotfiles/migrate.sh"
+    pause "Run migrate.sh on the old Mac; continue here when it's done."
+    ;;
+esac
 
 step "Things only you can do"
 cat <<'EOF'
   1. Sign in: Proton Pass, 1Password (work), Brave and Chrome sync, Claude app.
      iCloud: System Settings › your name › iCloud › iCloud Drive › Desktop & Documents Folders on.
   2. SSH: ~/workspace/dotfiles/ssh/pass-login.sh (signs in to pass-cli; Proton Pass serves the keys).
-     Without Proton Pass, the bundle's key files work: ssh-add --apple-use-keychain ~/.ssh/id_ed25519_rfloriano ~/.ssh/id_rsilva_wavelo
   3. gh auth login -h github.com -p ssh --skip-ssh-key -w   (rfloriano, then rfloriano-tc)
   4. Claude Code: claude, then claude-work; /login in each.
   5. iTerm2 › Install Claude Code Integration (puts the status hooks back).

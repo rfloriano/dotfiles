@@ -1,0 +1,37 @@
+# Hidden files and folders in ~ that migrate.sh copies to the new Mac, when
+# present. (Every non-hidden folder in ~ is copied anyway, except Library,
+# ~/workspace and the folders iCloud syncs.) Copied with --ignore-existing:
+# a file the new Mac already has is never overwritten.
+#
+# A line starting with "!" leaves that path out.
+# Shell histories, Claude Code and ~/.ssh/known_hosts are merged separately.
+
+# Credentials and secrets
+.zshrc.secrets
+.aws
+.aws-personal
+.netrc
+.pgpass
+.npmrc
+.pypirc
+.gnupg
+.kube
+.terraform.d
+.serpro
+.cisco
+.anyconnect
+.vpn
+
+# Tool settings and state
+.config
+.codex
+.gemini
+.hermes
+!.hermes/hermes-agent
+.openclaw
+.notebooklm
+.okfgo
+.nanit-data
+.simple-clinic.yml
+.nomad
+.soapuios

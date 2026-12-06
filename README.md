@@ -17,15 +17,12 @@ App Store apps through `mas`), links the dotfiles, runs every `*/install.sh`,
 rebuilds the Dock, lists what's left for you to do, runs `doctor.sh` and offers
 to restart. It's safe to run again.
 
-Moving from another Mac: follow "The run, in order" in
-[`docs/new-machine.md`](docs/new-machine.md). In short: bootstrap the new Mac,
-connect the two with a Thunderbolt cable, then on the old Mac `migrate-out.sh`
-(private files, plus a report of what this repo doesn't track, including
-everything in `~/workspace` outside a git repo) and rsync for the repos and the
-rest; on the new Mac `migrate-in.sh`. `bootstrap.sh` restores it with
-`migrate-in.sh`. The full order is in [`docs/new-machine.md`](docs/new-machine.md).
-With Claude Code: clone the repo, start `claude` inside it, and ask it to set up
-this Mac.
+Moving from another Mac: bootstrap the new Mac (it offers to turn on Remote
+Login), connect the two with a Thunderbolt cable (or use the network), and run
+**one command on the old Mac**: `~/workspace/dotfiles/migrate.sh`. It copies
+`~/workspace` as it is, the home folders, credentials, Claude Code history and
+macOS settings, and restores them on the new Mac. Details and the manual steps:
+[`docs/new-machine.md`](docs/new-machine.md).
 
 Clone to `~/workspace/dotfiles`: the symlinks, iTerm2 and the git identity rules
 point there.
@@ -48,10 +45,9 @@ identities, languages. Exits 1 if anything fails.
 | `*/*.symlink` | linked to `~/.<name>` by `dotfiles.sh` |
 | `claude/settings.json` | Claude Code settings, linked to `~/.claude/settings.json` |
 | `git/identity-*.gitconfig` | personal and work identities, picked by `gitconfig` rules |
-| `git/list-recent-repos.sh`, `git/clone-repos.sh` | list active repos on the old Mac, clone them on the new one |
 | `git/unpushed-summary.sh` | what in a repo isn't on any remote: branches, changed files, stashes |
-| `migrate-out.sh`, `migrate-in.sh` | encrypted bundle of private files, from the old Mac to the new one |
-| `migrate-repos-out.sh` | every repo under `~/workspace`, copied with rsync (or packed in encrypted parts) |
+| `migrate.sh` | run on the old Mac: copies everything to the new one over SSH and restores it there |
+| `migrate-in.sh`, `migrate/` | the new Mac's half (run by `migrate.sh`); what settings and hidden items to carry |
 | `migrate-dates.py` | keeps Finder's "Date Added" and creation dates across a copy (e.g. Downloads) |
 | `ssh/` | `~/.ssh/config` and the public keys (private keys never) |
 | `homebrew/check-brewfile.sh` | is every Brewfile entry still available? Runs weekly as a GitHub Action |
@@ -73,8 +69,8 @@ EOF
 ```
 
 Also never in this repo: SSH private keys, `~/.aws`, `~/.aws-personal`,
-`~/.netrc`, `~/.pgpass`, `~/.npmrc`. `migrate-out.sh` carries them, encrypted,
-to a new Mac.
+`~/.netrc`, `~/.pgpass`, `~/.npmrc`. `migrate.sh` carries them to a new Mac
+over SSH.
 
 ## Git identities
 

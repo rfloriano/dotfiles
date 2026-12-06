@@ -2,7 +2,7 @@
 #
 # For each repo given, show the work that isn't on any remote: local branches
 # with unpushed commits, changed files, stashes. Used at the end of
-# migrate-out.sh and migrate-in.sh; works on its own too:
+# migrate-in.sh; works on its own too:
 #
 #   sh git/unpushed-summary.sh ~/workspace/some/repo [...]
 

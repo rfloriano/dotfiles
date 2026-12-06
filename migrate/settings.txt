@@ -1,0 +1,24 @@
+# macOS preferences migrate.sh carries from the old Mac to the new one, merged
+# key by key (the old Mac's value wins; keys only on the new Mac stay).
+#
+# One domain per line, optionally followed by key filters:
+#   +key   carry only these keys        -key   leave these keys out
+# A trailing * matches a prefix. "-currentHost" before the domain reads the
+# per-host preferences.
+
+com.apple.screencapture
+com.apple.dock -persistent-apps -persistent-others -recent-apps -mod-count -trash-full -lastShowIndicatorTime -region -loc
+com.apple.finder -FXICloudDrive* -FXRecentFolders -GoToField* -NSWindow* -FXDesktopVolumePositions -FXConnectToLastURL -RecentMoveAndCopyDestinations -FXSidebarUpgraded* -LastTrashState
+com.apple.AppleMultitouchTrackpad
+com.apple.driver.AppleBluetoothMultitouch.trackpad
+com.apple.AppleMultitouchMouse
+com.apple.driver.AppleBluetoothMultitouch.mouse
+com.apple.menuextra.clock
+com.apple.controlcenter
+com.apple.HIToolbox
+com.apple.symbolichotkeys
+com.apple.WindowManager
+com.apple.ActivityMonitor -NSWindow* -SelectedTab
+com.apple.TextEdit -NSWindow*
+NSGlobalDomain +AppleInterfaceStyle +AppleInterfaceStyleSwitchesAutomatically +AppleAccentColor +AppleHighlightColor +AppleShowAllExtensions +AppleShowScrollBars +KeyRepeat +InitialKeyRepeat +ApplePressAndHoldEnabled +com.apple.swipescrolldirection +com.apple.mouse.* +com.apple.trackpad.* +com.apple.scrollwheel.scaling +AppleEnableSwipeNavigateWithScrolls +AppleMiniaturizeOnDoubleClick +AppleActionOnDoubleClick +AppleKeyboardUIMode +NSAutomatic* +AppleLocale +AppleLanguages +AppleMeasurementUnits +AppleMetricUnits +AppleTemperatureUnit +AppleICUForce24HourTime +NSTableViewDefaultSizeMode +AppleReduceDesktopTinting +NSQuitAlwaysKeepsWindows +NSDocumentSaveNewDocumentsToCloud +AppleWindowTabbingMode +AppleSpacesSwitchOnActivate
+-currentHost NSGlobalDomain +com.apple.mouse.tapBehavior +com.apple.trackpad.*
