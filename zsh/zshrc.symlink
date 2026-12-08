@@ -104,7 +104,7 @@ nomad-logs() {
 # done
 
 tucowsvpn() {
-    echo "\n\n$(op item get AD --fields password)\n$(op item get AD --otp)\ny" |  /opt/cisco/secureclient/bin/vpn -s connect vpn.ca.tucows.net
+    echo "\n\n$(op item get AD --fields password --reveal)\n$(op item get AD --otp)\ny" |  /opt/cisco/secureclient/bin/vpn -s connect vpn.ca.tucows.net
 }
 
 alias disconnect-tucowsvpn="/opt/cisco/secureclient/bin/vpn disconnect"
