@@ -98,6 +98,11 @@ echo inst > "$O/Downloads/setup.dmg"; echo pic > "$O/Downloads/photos/a.jpg"; ec
 echo mov > "$O/Movies/m.mov"; echo cfg > "$O/.config/tool/c"; chmod 644 "$O/.config/tool/c"
 echo old-cmd > "$O/.zsh_history"; echo '{"x":1}' > "$O/.claude/projects/p/old.jsonl"; echo '{"projects":{"/old":{}}}' > "$O/.claude.json"
 echo clone > "$O/.hermes/hermes-agent/c"; echo st > "$O/.hermes/state.db"; echo junk > "$O/Library/Junk/j"
+CU="Library/Application Support/Cursor/User"     # Cursor: chats and state come over; repo-linked files and extensions don't
+mkdir -p "$O/$CU/globalStorage" "$O/.cursor/extensions/x.ext-1" "$O/.cursor/worktrees/w" "$O/.cursor/plans" "$N/$CU"
+echo old > "$O/$CU/settings.json"; echo db > "$O/$CU/globalStorage/state.vscdb"; echo '{}' > "$O/.cursor/mcp.json"
+echo e > "$O/.cursor/extensions/x.ext-1/p"; echo w > "$O/.cursor/worktrees/w/f"; echo plan > "$O/.cursor/plans/p.md"
+echo repo > "$T/repo-settings.json"; ln -s "$T/repo-settings.json" "$N/$CU/settings.json"
 mkrepo "$N/workspace/shared" NEW; ln -s "$REPO" "$N/workspace/dotfiles"
 echo new-cmd > "$N/.zsh_history"; echo '{"y":1}' > "$N/.claude/projects/p/new.jsonl"; echo '{"projects":{"/new":{}}}' > "$N/.claude.json"
 doc_added=$(added "$O/Downloads/doc.pdf")
@@ -118,6 +123,12 @@ chmod 000 "$N/Music"                     # like macOS keeping SSH out of ~/Music
 run /bin/bash ./migrate.sh
 ok "hidden folder on the new Mac stops the copy" sh -c "grep -q 'keeps SSH out of: Music' '$T/out' && [ ! -e '$N/Movies/m.mov' ]"
 chmod 755 "$N/Music"
+
+# A running Cursor (built here: macOS kills a copied system binary).
+printf '#include <unistd.h>\nint main(void) { sleep(60); return 0; }\n' | cc -x c -o "$T/Cursor" -
+"$T/Cursor" & fake=$!
+sleep 1; run env MIGRATE_IGNORE_RUNNING= /bin/bash ./migrate.sh; { kill "$fake"; wait "$fake"; } 2>/dev/null
+ok "running Cursor stops the copy before it starts" sh -c "grep -q 'Cursor is running here' '$T/out' && [ ! -e '$N/Movies/m.mov' ]"
 
 run /bin/bash ./migrate.sh; cp "$T/out" "$T/run1"
 W=$N/workspace/proj/app
@@ -143,6 +154,9 @@ ok "Downloads copied, installer left" sh -c "[ -f '$N/Downloads/photos/a.jpg' ] 
 ok "Downloads: Date Added kept" same "$(added "$N/Downloads/doc.pdf")" "$doc_added"
 ok "Library left out" sh -c "[ ! -e '$N/Library/Junk' ]"
 ok ".config copied and private" sh -c "[ -f '$N/.config/tool/c' ] && [ \$(stat -f %Lp '$N/.config/tool/c') = 600 ]"
+ok "Cursor: chats and state copied" sh -c "[ -f '$N/$CU/globalStorage/state.vscdb' ] && [ -f '$N/.cursor/plans/p.md' ]"
+ok "Cursor: repo-linked files left alone" sh -c "[ -L '$N/$CU/settings.json' ] && [ ! -e '$N/.cursor/mcp.json' ]"
+ok "Cursor: extensions and worktrees left out" sh -c "[ ! -e '$N/.cursor/extensions' ] && [ ! -e '$N/.cursor/worktrees' ]"
 ok ".hermes state, not the clone" sh -c "[ -f '$N/.hermes/state.db' ] && [ ! -e '$N/.hermes/hermes-agent' ]"
 ok "shell history merged" same "$(tr '\n' ' ' < "$N/.zsh_history")" "old-cmd new-cmd "
 ok "Claude history merged" sh -c "[ -f '$N/.claude/projects/p/old.jsonl' ] && [ -f '$N/.claude/projects/p/new.jsonl' ]"

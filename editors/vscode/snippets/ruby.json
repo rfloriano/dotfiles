@@ -1,0 +1,9 @@
+{
+    "pry": {
+        "prefix": "pry",
+        "body": [
+            "require 'pry'; binding.pry"
+        ],
+        "description": "add pry debugger"
+    }
+}

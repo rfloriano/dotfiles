@@ -1,0 +1,24 @@
+{
+    "Set a pdb breakpoint": {
+        "prefix": "pdb",
+        "body": [
+            "import pdb; pdb.set_trace()  # FIXME: BREAKPOINT!!!$1"
+        ],
+        "description": "Set a breakpoint"
+    },
+    "Set a ipdb breakpoint": {
+        "prefix": "ipdb",
+        "body": [
+            "import ipdb; ipdb.set_trace()  # FIXME: BREAKPOINT!!!$1"
+        ],
+        "description": "Set a breakpoint"
+    },
+    "Nose Focus": {
+        "prefix": "focus",
+        "body": [
+            "from nose_focus import focus",
+            "@focus"
+        ],
+        "description": "Focus a test case"
+    }
+}

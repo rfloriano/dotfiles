@@ -1,6 +1,6 @@
 # dotfiles
 
-My macOS setup: zsh, git, Homebrew, iTerm2, macOS settings, Claude Code.
+My macOS setup: zsh, git, Homebrew, iTerm2, macOS settings, Claude Code, Cursor and VS Code.
 
 ## Install on a new Mac
 
@@ -48,6 +48,7 @@ the Brewfile). Exits 1 if anything fails; warnings don't.
 | `*/install.sh` | one installer per topic, run by `installall.sh` |
 | `*/*.symlink` | linked to `~/.<name>` by `dotfiles.sh` |
 | `claude/settings.json` | Claude Code settings, linked to `~/.claude/settings.json` |
+| `editors/` | Cursor and VS Code settings, keybindings, snippets and extension lists; `editors/install.sh` links them and installs the extensions |
 | `git/identity-*.gitconfig` | personal and work identities, picked by `gitconfig` rules |
 | `git/unpushed-summary.sh` | what in a repo isn't on any remote: branches, changed files, stashes |
 | `migrate.sh` | run on the old Mac: copies everything to the new one over SSH and restores it there |

@@ -65,6 +65,27 @@ check "go" "go version" "go version go*"
 check "gopls" "env -u TERM_PROGRAM zsh -i -c 'gopls version'" "golang.org/x/tools/gopls*"
 check "poetry" "env -u TERM_PROGRAM zsh -i -c 'poetry --version'" "Poetry*"
 
+echo "Editors"
+for e in cursor:cursor:Cursor vscode:code:Code; do
+  name=${e%%:*} rest=${e#*:}
+  cli=${rest%%:*} user="$HOME/Library/Application Support/${rest#*:}/User"
+  command -v "$cli" >/dev/null || continue
+  for f in settings.json keybindings.json snippets; do
+    [ -e "$DOTFILES/editors/$name/$f" ] || continue
+    check "$name $f" "readlink '$user/$f' || echo 'not a link: run editors/install.sh'" "$DOTFILES/*"
+  done
+  [ "$name" = cursor ] && check "cursor mcp.json" "readlink '$HOME/.cursor/mcp.json' || echo 'not a link: run editors/install.sh'" "$DOTFILES/*"
+  [ -f "$DOTFILES/editors/$name/extensions.txt" ] || continue
+  want=$(mktemp) have=$(mktemp)
+  sed 's/#.*//; s/[[:space:]]*$//' "$DOTFILES/editors/$name/extensions.txt" | grep . | tr '[:upper:]' '[:lower:]' | sort -u > "$want"
+  "$cli" --list-extensions 2>/dev/null | tr '[:upper:]' '[:lower:]' | sort -u > "$have"
+  missing=$(comm -23 "$want" "$have") extra=$(comm -13 "$want" "$have")
+  rm -f "$want" "$have"
+  if [ -z "$missing" ]; then pass "$name extensions" "everything listed is installed"
+  else fail "$name extensions" "$(printf '%s\n' "$missing" | wc -l | tr -d ' ') missing, e.g. $(printf '%s\n' "$missing" | head -1): run editors/install.sh"; fi
+  [ -n "$extra" ] && warn "$name extensions not listed" "$(printf '%s\n' "$extra" | wc -l | tr -d ' '): $(printf '%s\n' "$extra" | head -4 | paste -sd, - | sed 's/,/, /g') (add them to editors/$name/extensions.txt)"
+done
+
 echo "Safety"
 # Credential files: nobody else may read or write them.
 open_files=$(cd "$HOME" && for p in .zshrc.secrets .netrc .pgpass .npmrc .pypirc .aws .aws-personal .gnupg .kube .serpro \

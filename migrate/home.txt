@@ -1,9 +1,10 @@
-# Hidden files and folders in ~ that migrate.sh copies to the new Mac, when
-# present. (Every non-hidden folder in ~ is copied anyway, except Library,
-# ~/workspace and the folders iCloud syncs.) Copied with --ignore-existing:
-# a file the new Mac already has is never overwritten.
+# Hidden files and folders in ~, and app settings inside ~/Library, that
+# migrate.sh copies to the new Mac, when present. (Every non-hidden folder in ~
+# is copied anyway, except Library, ~/workspace and the folders iCloud syncs.)
+# Copied with --ignore-existing: a file the new Mac already has is never
+# overwritten.
 #
-# A line starting with "!" leaves that path out.
+# A line starting with "!" leaves that file or folder out.
 # Shell histories, Claude Code and ~/.ssh/known_hosts are merged separately.
 
 # Credentials and secrets
@@ -35,3 +36,19 @@
 .simple-clinic.yml
 .nomad
 .soapuios
+
+# App settings kept in ~/Library that the app doesn't sync itself
+# Cursor and VS Code: chats, panel settings, per-project state and local
+# history. The repo's editors/ holds their settings, keybindings and extension
+# lists (editors/install.sh links and installs them), so those are left out.
+Library/Application Support/Cursor/User
+!Library/Application Support/Cursor/User/settings.json
+!Library/Application Support/Cursor/User/keybindings.json
+.cursor
+!.cursor/mcp.json
+!.cursor/extensions
+!.cursor/worktrees
+Library/Application Support/Code/User
+!Library/Application Support/Code/User/settings.json
+!Library/Application Support/Code/User/keybindings.json
+!Library/Application Support/Code/User/snippets

@@ -20,7 +20,8 @@
 #     ignored files) and everything else; repos already on the new Mac are left
 #     alone; dotfiles, go/pkg and go/bin are skipped
 #   - every folder in ~ except Library and what iCloud syncs (Downloads without
-#     installers or what you leave out), plus the hidden items in migrate/home.txt
+#     installers or what you leave out), plus what migrate/home.txt lists: hidden
+#     items, and app settings inside ~/Library (Cursor, VS Code)
 #   - Claude Code history, shell histories, browser sessions, known_hosts,
 #     merged on the new Mac
 #   - Finder's "Date Added" and creation dates of the copied folders
@@ -137,7 +138,7 @@ plan_lists() {
     echo "$n" >> "$STAGE/home.txt"
   done
   sed 's/#.*//;s/[[:space:]]*$//' "$DOTFILES/migrate/home.txt" | while IFS= read -r l; do
-    case $l in '') ;; '!'*) echo "/${l#!}/" >> "$STATE/exclude.txt" ;; *) [ -e "$HOME/$l" ] && echo "$l" >> "$STAGE/home.txt" ;; esac
+    case $l in '') ;; '!'*) echo "/${l#!}" >> "$STATE/exclude.txt" ;; *) [ -e "$HOME/$l" ] && echo "$l" >> "$STAGE/home.txt" ;; esac
   done
   if [ "${MIGRATION_SSH_KEYS:-}" = 1 ]; then
     for k in "$HOME"/.ssh/id_* "$HOME"/.ssh/*_id_*; do
@@ -379,7 +380,7 @@ say "== Hidden items in ~ not copied (add them to migrate/home.txt if needed)"
 for e in "$HOME"/.[!.]*; do
   n=${e##*/}
   grep -qxF "$n" "$STAGE/home.txt" "$STAGE/merge.txt" && continue
-  case $n in .Trash|.DS_Store|.CFUserTextEncoding|.cache|.npm|.nvm|.pyenv|.rbenv|.rvm|.rustup|.cargo|.gem|.yarn|.gradle|.m2|.local|.oh-my-zsh|.zshrc|.zshrc.bkp|.gitconfig|.gitignore_global|.ssh|.vscode|.cursor|.docker|.ollama|.diffusionbee|.antigen|.virtualenvs|.android|.zcompdump*|.zsh_sessions|.viminfo|.wdm|.sonar|.openjfx) continue ;; esac
+  case $n in .Trash|.DS_Store|.CFUserTextEncoding|.cache|.npm|.nvm|.pyenv|.rbenv|.rvm|.rustup|.cargo|.gem|.yarn|.gradle|.m2|.local|.oh-my-zsh|.zshrc|.zshrc.bkp|.gitconfig|.gitignore_global|.ssh|.vscode|.docker|.ollama|.diffusionbee|.antigen|.virtualenvs|.android|.zcompdump*|.zsh_sessions|.viminfo|.wdm|.sonar|.openjfx) continue ;; esac
   say "  $(du -sh "$e" 2>/dev/null | cut -f1)  $n"
 done
 say "== Left out on purpose: $skip_top (iCloud-synced or system), installers in Downloads, ~/.ssh private keys (Proton Pass)"
@@ -399,6 +400,14 @@ say "== Installed but not in the Brewfile"
 brew bundle dump --file=- --no-vscode 2>/dev/null | grep -E '^(brew|cask|mas|tap) ' | sed -E 's/, (link|args|restart_service).*//' | sort > "$STAGE/installed"
 grep -E "^(brew|cask|mas|tap) " "$DOTFILES/Brewfile" | sed -E "s/, (link|args|restart_service).*//; s/'/\"/g" | sort > "$STAGE/tracked"
 comm -23 "$STAGE/installed" "$STAGE/tracked" | sed 's/^/  /' >> "$REPORT"
+say "== Editor extensions not in editors/*/extensions.txt (the new Mac installs only those)"
+for e in cursor:cursor code:vscode; do
+  cli=${e%%:*} name=${e#*:}
+  command -v "$cli" >/dev/null || continue
+  "$cli" --list-extensions 2>/dev/null | tr '[:upper:]' '[:lower:]' | sort -u |
+    comm -23 - <(sed 's/#.*//; s/[[:space:]]*$//' "$DOTFILES/editors/$name/extensions.txt" 2>/dev/null | grep . | tr '[:upper:]' '[:lower:]' | sort -u) |
+    sed "s/^/  $name: /" >> "$REPORT"
+done
 say "== Login keychain: $(security dump-keychain login.keychain-db 2>/dev/null | grep -c '^class:') items (not copied; export what's needed in Keychain Access)"
 grep -E '^[0-9a-fA-F:.]+[[:space:]]' /etc/hosts | grep -vE 'localhost|broadcasthost' | sed 's/^/  \/etc\/hosts: /' >> "$REPORT"
 
@@ -406,6 +415,11 @@ if [ "$(ask "  Copy all this to $TARGET? (y/n)" y)" != y ]; then
   echo "  Stopped. Details of what stays: $REPORT"
   exit 0
 fi
+# Cursor and VS Code keep settings and chats in SQLite databases: copy them closed.
+for app in Cursor Code; do
+  done_phase home || [ -n "${MIGRATE_IGNORE_RUNNING:-}" ] || ! pgrep -xq "$app" ||
+    die "$app is running here: quit it so its databases copy whole, then run again."
+done
 
 # ---------------------------------------------------------------------------
 # shellcheck disable=SC2054  # one rsync option, commas and all

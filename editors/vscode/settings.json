@@ -1,0 +1,117 @@
+{
+    "workbench.startupEditor": "newUntitledFile",
+    "explorer.confirmDelete": false,
+    "explorer.confirmDragAndDrop": false,
+    "workbench.editorAssociations": {
+        "*.ipynb": "jupyter-notebook"
+    },
+    "python.formatting.autopep8Args": [
+        "--max-line-length=1000"
+    ],
+    "editor.wordWrapColumn": 300,
+    "go.toolsManagement.autoUpdate": true,
+    "arduino.path": "/usr/local/Cellar/arduino-cli/0.18.1/",
+    "launch": {
+        "configurations": [],
+        "compounds": []
+    },
+    "[scss]": {
+        "editor.defaultFormatter": "sibiraj-s.vscode-scss-formatter"
+    },
+    "[feature]": {
+        "editor.formatOnSave": false,
+    },
+    "security.workspace.trust.untrustedFiles": "open",
+    "notebook.cellToolbarLocation": {
+        "default": "right",
+        "jupyter-notebook": "left"
+    },
+    "nginx-conf-hint.format.align": true,
+    "C_Cpp.autocompleteAddParentheses": true,
+    "[json]": {
+        "editor.defaultFormatter": "vscode.json-language-features"
+    },
+    "workbench.settings.openDefaultSettings": true,
+    "files.trimTrailingWhitespace": true,
+    "files.trimFinalNewlines": true,
+    "files.insertFinalNewline": true,
+    "files.associations": {
+        "*.js": "javascriptreact"
+    },
+    "typescript.updateImportsOnFileMove.enabled": "always",
+    "editor.accessibilitySupport": "off",
+    "[html]": {
+        "editor.defaultFormatter": "vscode.html-language-features"
+    },
+    "[python]": {
+        "editor.formatOnType": true
+    },
+    "redhat.telemetry.enabled": true,
+    "[ruby]": {
+        "editor.defaultFormatter": "Shopify.ruby-lsp",
+        "editor.formatOnSave": true,
+        "editor.formatOnType": true,
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.semanticHighlighting.enabled": true
+    },
+    "[hcl]": {
+        "editor.formatOnSave": false,
+    },
+    "[typescript]": {
+        "editor.codeActionsOnSave": {
+            "source.removeUnusedImports": "explicit",
+            "source.fixAll": "explicit"
+        },
+        "editor.defaultFormatter": "dbaeumer.vscode-eslint",
+    },
+    "editor.rulers": [
+        120
+    ],
+    "[javascript]": {
+        "editor.defaultFormatter": "vscode.typescript-language-features"
+    },
+    "[json]": {
+        "files.insertFinalNewline": false,
+    },
+    "editor.inlineSuggest.enabled": true,
+    "github.copilot.enable": {
+        "*": true,
+        "plaintext": true,
+        "markdown": false,
+        "scminput": false
+    },
+    "gopls": {},
+    "go.coverOnTestPackage": false,
+    "go.testEnvVars": {
+        "USE_EXTERNAL_DEPENDENCIES": "true"
+    },
+    "eslint.codeActionsOnSave.rules": null,
+    "github.copilot.editor.enableAutoCompletions": true,
+    "ginkgotestexplorer.testEnvVars": {
+        "USE_EXTERNAL_DEPENDENCIES": "true",
+    },
+    "github.copilot.preferredAccount": "rfloriano",
+    "explorer.confirmPasteNative": false,
+    "go.gopath": "",
+    "editor.wordWrap": "wordWrapColumn",
+    "editor.indentSize": "tabSize",
+    "github.copilot.nextEditSuggestions.enabled": true,
+    "chat.agent.maxRequests": 100,
+    "yaml.disableSchemaDetection": [
+        "**/docker-compose.yml",
+        "**/docker-compose.yaml",
+        "**/docker-compose.*.yml",
+        "**/docker-compose.*.yaml",
+        "**/compose.yml",
+        "**/compose.yaml",
+        "**/compose.*.yml",
+        "**/compose.*.yaml",
+        "**/.github/workflows/*.yml",
+        "**/.github/workflows/*.yaml",
+        "**/.gitea/workflows/*.yml",
+        "**/.gitea/workflows/*.yaml",
+        "**/.forgejo/workflows/*.yml",
+        "**/.forgejo/workflows/*.yaml"
+    ]
+}
