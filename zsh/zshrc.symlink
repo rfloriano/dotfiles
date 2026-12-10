@@ -290,9 +290,43 @@ export PATH="$HOME/.local/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 
 
-# Claude Code Dual Profiles
+# GitHub account per command, without gh auth switch. GH_TOKEN overrides gh's
+# active account for that process only, so a switch elsewhere doesn't change
+# it (and gh auth switch inside it is refused). The GitHub MCP server reads
+# GITHUB_PERSONAL_ACCESS_TOKEN, so it gets the same token. Both accounts must be
+# logged in to gh (doctor.sh checks).
+_gh_as() { # account, command...
+  local token
+  token=$(command gh auth token --hostname github.com --user "$1" 2>/dev/null) || {
+    print -u2 "gh: $1 isn't logged in; run gh auth login and pick that account"
+    return 1
+  }
+  shift
+  GH_TOKEN=$token GITHUB_PERSONAL_ACCESS_TOKEN=$token "$@"
+}
+function gh-work { _gh_as rfloriano-tc command gh "$@" }
+function gh-personal { _gh_as rfloriano command gh "$@" }
+
+# Plain gh picks the account by repo, like the git identities: in a repo with a
+# tucowsinc remote, or with tucowsinc/ in its arguments (-R, URLs, api paths),
+# it runs as rfloriano-tc; anywhere else it uses gh's active account. A GH_TOKEN
+# already set (claude-work, gh-work, gh-personal) wins, and gh auth is left
+# alone so status and switch still show and change the stored accounts.
+function gh {
+  if [[ -z $GH_TOKEN && $1 != auth ]] &&
+     { [[ "$*" == *tucowsinc/* ]] || git remote -v 2>/dev/null | grep -q '[:/]tucowsinc/'; }; then
+    _gh_as rfloriano-tc command gh "$@"
+  else
+    command gh "$@"
+  fi
+}
+
+# Claude Code Dual Profiles: claude-work always runs as rfloriano-tc. In
+# claude-personal, gh picks the account by repo (above); its GitHub MCP server
+# uses the active account, read when the shell started.
 alias claude-personal='claude'
-alias claude-work='CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude'
+unalias claude-work 2>/dev/null # the alias it replaced, when re-sourcing
+function claude-work { _gh_as rfloriano-tc env CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude "$@" }
 
 # AsyncAPI CLI Autocomplete
 
