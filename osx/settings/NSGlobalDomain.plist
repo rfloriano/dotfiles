@@ -41,6 +41,8 @@
 	<true/>
 	<key>NSQuitAlwaysKeepsWindows</key>
 	<true/>
+	<key>NSUserDictionaryReplacementItemsEnabled</key>
+	<false/>
 	<key>com.apple.mouse.doubleClickThreshold</key>
 	<real>0.5</real>
 	<key>com.apple.mouse.scaling</key>
